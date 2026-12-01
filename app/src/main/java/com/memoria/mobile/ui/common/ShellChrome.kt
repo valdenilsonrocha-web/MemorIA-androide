@@ -129,7 +129,8 @@ fun MemoriaLogo(modifier: Modifier = Modifier, height: Dp = 54.dp, complete: Boo
  * centro e, à direita, o sino das pendências e o botão de partilhar.
  *
  * Os tamanhos são os do `@media (max-width: 480px)` do `main.css` — é essa a
- * regra que vale num telemóvel: logo de 96px (cabeçalho de 104px), avatar de 50px, botões de 44px.
+ * regra que vale num telemóvel: logo de 96px (cabeçalho de 104px). O avatar, o sino e o
+ * partilhar têm todos 44dp, para os três círculos serem iguais.
  *
  * [pendingCount] é o `getPendingMedicationCount()` da web (doses de hoje por
  * tomar + medicamentos com estoque baixo); acima de zero o sino ganha o badge
@@ -160,20 +161,29 @@ fun MemoriaHeader(
             .shadow(4.dp)
             .background(background)
             .windowInsetsPadding(WindowInsets.statusBars)
-            // `.header { padding: var(--spacing-md) var(--spacing-lg) }` = 20px 32px.
-            .padding(horizontal = 32.dp, vertical = 20.dp),
+            .padding(horizontal = 12.dp, vertical = 20.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 104.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HeaderAvatar(photoPath = photoPath, onClick = onProfile)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        // Os três botões redondos têm o mesmo tamanho. O avatar fica colado à esquerda, o sino
+        // e o partilhar à direita, e a logomarca no centro exato do ecrã: os dois lados
+        // reservam a mesma largura, por isso o logo não pende para o lado que tem um botão só.
+        Box(Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
+            HeaderAvatar(
+                photoPath = photoPath,
+                onClick = onProfile,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = HeaderSideSlot),
+                contentAlignment = Alignment.Center,
+            ) {
                 MemoriaLogo(Modifier.widthIn(max = 230.dp), height = 96.dp, complete = true)
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.align(Alignment.CenterEnd),
+                horizontalArrangement = Arrangement.spacedBy(HeaderButtonGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PendingBell(pendingCount, onPendingAlerts)
@@ -183,12 +193,20 @@ fun MemoriaHeader(
     }
 }
 
+/** Avatar, sino e partilhar: o mesmo círculo e o mesmo ícone nos três. */
+private val HeaderButtonSize = 44.dp
+private val HeaderIconSize = 24.dp
+private val HeaderButtonGap = 8.dp
+
+/** Largura que cada lado reserva: os dois botões da direita, o espaço entre eles e uma folga até ao logo. */
+private val HeaderSideSlot = HeaderButtonSize * 2 + HeaderButtonGap + 6.dp
+
 /**
- * `#profileQuickAccessBtn` + `.header-user-avatar`: 50px, a foto a preencher o
- * círculo quando existe (`object-fit: cover`), senão o `fa-user` branco.
+ * `#profileQuickAccessBtn` + `.header-user-avatar`: do tamanho dos outros botões, a foto a
+ * preencher o círculo quando existe (`object-fit: cover`), senão o `fa-user` branco.
  */
 @Composable
-private fun HeaderAvatar(photoPath: String?, onClick: () -> Unit) {
+private fun HeaderAvatar(photoPath: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     // A chave inclui a data do ficheiro: o perfil regrava a foto no mesmo caminho.
     val file = photoPath?.let { File(it) }?.takeIf { it.exists() }
     val bitmap = remember(file?.path, file?.lastModified()) {
@@ -198,15 +216,16 @@ private fun HeaderAvatar(photoPath: String?, onClick: () -> Unit) {
         HeaderCircleButton(
             icon = Icons.Filled.Person,
             description = "Abrir cadastro do usuário",
-            size = 50.dp,
-            iconSize = 26.dp,
+            size = HeaderButtonSize,
+            iconSize = HeaderIconSize,
             onClick = onClick,
+            modifier = modifier,
         )
         return
     }
     Box(
-        Modifier
-            .size(50.dp)
+        modifier
+            .size(HeaderButtonSize)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.15f))
             .border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape)
@@ -239,11 +258,12 @@ private fun HeaderCircleButton(
     iconSize: Dp,
     onClick: () -> Unit,
     highlighted: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     // `.btn-icon`: rgba(255,255,255,.15) de fundo e borda de 2px a 30%.
     // `.pending-alerts-btn.has-pending`: fundo avermelhado e borda a 75%.
     Box(
-        Modifier
+        modifier
             .size(size)
             .clip(CircleShape)
             .background(if (highlighted) RedMiss.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.15f))
@@ -272,8 +292,8 @@ private fun PendingBell(count: Int, onClick: () -> Unit) {
         HeaderCircleButton(
             icon = Icons.Filled.Notifications,
             description = description,
-            size = 44.dp,
-            iconSize = 22.dp,
+            size = HeaderButtonSize,
+            iconSize = HeaderIconSize,
             highlighted = count > 0,
             onClick = {
                 onClick()
@@ -324,8 +344,8 @@ private fun ShareButton(shareUrl: String?) {
         HeaderCircleButton(
             icon = Icons.Filled.IosShare,
             description = "Compartilhar no WhatsApp e outras redes",
-            size = 44.dp,
-            iconSize = 22.dp,
+            size = HeaderButtonSize,
+            iconSize = HeaderIconSize,
             onClick = { open = !open },
         )
         // `.header-share-menu`: WhatsApp / Outras redes.
