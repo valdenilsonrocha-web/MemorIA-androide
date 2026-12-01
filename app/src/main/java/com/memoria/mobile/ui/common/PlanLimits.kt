@@ -15,8 +15,12 @@ object PlanLimits {
     /**
      * Interruptor de emergência: `true` dá a toda conta gratuita os recursos do Premium.
      * Desligado desde 28/10/2026, como no servidor e no site.
+     *
+     * LIGADO só na branch `teste/tudo-liberado` (APK de teste, nunca para a Play Store): o app
+     * libera todas as telas e limites. A IA, as receitas e o limite de remédios também são
+     * conferidos no servidor, que só os libera para conta paga, admin ou nos 7 dias de teste.
      */
-    const val FREE_HAS_ALL_FEATURES = false
+    const val FREE_HAS_ALL_FEATURES = true
 
     /** A regra de medicamentos do plano gratuito, para os textos do app. */
     const val FREE_MEDICATION_RULE = "1 medicamento com vários horários ou 2 medicamentos com 1 horário cada"
