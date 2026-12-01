@@ -33,15 +33,18 @@ class RegistrationPasswordTest {
 
     @After fun teardown() { Dispatchers.resetMain() }
 
-    private fun register(password: String, confirmation: String) {
-        vm.register("12345678901", "Pessoa Teste", password, confirmation, "", "", true, {})
+    private fun register(password: String, confirmation: String, birthDate: String = "01011960") {
+        vm.register("12345678901", "Pessoa Teste", password, confirmation, "", "", true, {}, birthDate = birthDate)
     }
+
+    private fun noRegisterCall() =
+        coVerify(exactly = 0) { repo.register(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
 
     @Test fun `requires confirmation before calling server`() = runTest(dispatcher) {
         register("Senha1234", "")
         advanceUntilIdle()
         assertEquals("Digite a senha novamente para confirmar.", vm.state.value.error)
-        coVerify(exactly = 0) { repo.register(any(), any(), any(), any(), any(), any(), any(), any()) }
+        noRegisterCall()
     }
 
     @Test fun `rejects different passwords including case and spaces`() = runTest(dispatcher) {
@@ -50,20 +53,29 @@ class RegistrationPasswordTest {
             assertEquals("As duas senhas não são iguais.", vm.state.value.error)
         }
         advanceUntilIdle()
-        coVerify(exactly = 0) { repo.register(any(), any(), any(), any(), any(), any(), any(), any()) }
+        noRegisterCall()
     }
 
-    @Test fun `matching confirmation submits original password once`() = runTest(dispatcher) {
-        coEvery { repo.register(any(), any(), any(), any(), any(), any(), any(), any()) } returns ApiResult.Err("Resposta de teste")
+    @Test fun `matching confirmation submits original password and birth date once`() = runTest(dispatcher) {
+        coEvery { repo.register(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns ApiResult.Err("Resposta de teste")
         register("Senha1234", "Senha1234")
         advanceUntilIdle()
-        coVerify(exactly = 1) { repo.register("12345678901", "Pessoa Teste", "Senha1234", "", "", true, "", "not_informed") }
+        coVerify(exactly = 1) {
+            repo.register("12345678901", "Pessoa Teste", "Senha1234", "", "", true, "", "not_informed", "1960-01-01")
+        }
     }
 
     @Test fun `matching short passwords still respect minimum length`() = runTest(dispatcher) {
         register("curta", "curta")
         advanceUntilIdle()
         assertEquals("A senha deve ter pelo menos 8 caracteres.", vm.state.value.error)
-        coVerify(exactly = 0) { repo.register(any(), any(), any(), any(), any(), any(), any(), any()) }
+        noRegisterCall()
+    }
+
+    @Test fun `missing birth date is refused before calling server`() = runTest(dispatcher) {
+        register("Senha1234", "Senha1234", birthDate = "0101")
+        advanceUntilIdle()
+        assertEquals("Informe a data de nascimento completa.", vm.state.value.error)
+        noRegisterCall()
     }
 }

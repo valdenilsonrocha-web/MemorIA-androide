@@ -48,6 +48,8 @@ data class RegisterRequest(
     val susCard: String? = null,
     /** `registerGender` da web: not_informed | female | male | other. */
     val gender: String? = null,
+    /** `registerBirthDate` da web: `yyyy-MM-dd`, 18 anos completos. */
+    val birthDate: String? = null,
 )
 
 @JsonClass(generateAdapter = true)

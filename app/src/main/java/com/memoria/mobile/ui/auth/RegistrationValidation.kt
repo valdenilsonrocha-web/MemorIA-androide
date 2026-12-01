@@ -1,0 +1,43 @@
+package com.memoria.mobile.ui.auth
+
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
+
+/**
+ * The birth date rule of the web's `services/registrationValidation.js`
+ * (`birthDateError`), with the same messages: the app refuses before sending
+ * what the server would refuse after.
+ */
+object RegistrationValidation {
+
+    private val ISO_DATE = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+    const val MIN_AGE = 18
+
+    /** `brazilToday`: the calendar date in Brasília, whatever the phone's time zone. */
+    fun brazilToday(): LocalDate = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
+
+    /**
+     * The 8 digits typed in the "DD/MM/AAAA" field as the ISO date the server wants
+     * (`yyyy-MM-dd`), or null while incomplete. Validity is [birthDateError]'s job.
+     */
+    fun birthDigitsToIso(digits: String): String? {
+        if (digits.length != 8 || !digits.all { it.isDigit() }) return null
+        return "${digits.substring(4, 8)}-${digits.substring(2, 4)}-${digits.substring(0, 2)}"
+    }
+
+    /** `birthDateError`: complete, real, not in the future, from 1900 on, and 18 full years. */
+    fun birthDateError(iso: String?, today: LocalDate = brazilToday()): String? {
+        if (iso == null || !ISO_DATE.matches(iso)) return "Informe a data de nascimento completa."
+        val (year, month, day) = iso.split('-').map { it.toInt() }
+        val date = try { LocalDate.of(year, month, day) } catch (_: DateTimeException) { null }
+        if (year < 1900 || date == null || date.isAfter(today)) return "Data de nascimento inválida."
+        return if (Period.between(date, today).years < MIN_AGE) {
+            "O cadastro é permitido apenas para maiores de 18 anos (18 anos completos)."
+        } else {
+            null
+        }
+    }
+}

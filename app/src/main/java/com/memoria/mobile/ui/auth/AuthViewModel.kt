@@ -109,7 +109,11 @@ class AuthViewModel(private val repo: MemoriaRepository) : ViewModel() {
         onSuccess: () -> Unit,
         susCard: String = "",
         gender: String = "not_informed",
+        /** The 8 digits of the "DD/MM/AAAA" field. */
+        birthDate: String = "",
     ) {
+        val birthIso = RegistrationValidation.birthDigitsToIso(birthDate)
+        val birthError = RegistrationValidation.birthDateError(birthIso)
         when {
             name.isBlank() -> {
                 _state.update { it.copy(error = "Preencha todos os campos obrigatórios.") }
@@ -126,6 +130,10 @@ class AuthViewModel(private val repo: MemoriaRepository) : ViewModel() {
                 return
             }
             !validate(cpf, password, minPassword = REGISTER_MIN_PASSWORD) -> return
+            birthError != null -> {
+                _state.update { it.copy(error = birthError) }
+                return
+            }
             confirmPassword.isEmpty() -> {
                 _state.update { it.copy(error = "Digite a senha novamente para confirmar.") }
                 return
@@ -137,7 +145,7 @@ class AuthViewModel(private val repo: MemoriaRepository) : ViewModel() {
         }
         _state.update { it.copy(loading = true, error = null, serverMessage = null) }
         viewModelScope.launch {
-            when (val r = repo.register(cpf, name, password, email, phone, lgpdConsent, susCard, gender)) {
+            when (val r = repo.register(cpf, name, password, email, phone, lgpdConsent, susCard, gender, birthIso)) {
                 is ApiResult.Ok -> {
                     _state.update { it.copy(loading = false, error = null) }
                     onSuccess()

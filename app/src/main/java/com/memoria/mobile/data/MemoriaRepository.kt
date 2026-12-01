@@ -298,6 +298,7 @@ class MemoriaRepository(
         lgpdConsent: Boolean,
         susCard: String? = null,
         gender: String? = null,
+        birthDate: String? = null,
     ): ApiResult<User> {
         val result = authCall {
             api().register(
@@ -310,6 +311,7 @@ class MemoriaRepository(
                     lgpdConsent = lgpdConsent,
                     susCard = susCard?.let { digitsOnly(it) }?.ifBlank { null },
                     gender = gender?.ifBlank { null } ?: "not_informed",
+                    birthDate = birthDate,
                 )
             )
         }

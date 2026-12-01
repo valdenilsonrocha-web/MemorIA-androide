@@ -39,8 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
@@ -53,6 +56,31 @@ import com.memoria.mobile.ui.common.repoViewModel
 import com.memoria.mobile.ui.health.SelectField
 import com.memoria.mobile.ui.common.FitText
 import androidx.compose.foundation.layout.heightIn
+
+/** Mostra os dígitos digitados (DDMMAAAA) como DD/MM/AAAA, com o cursor no lugar certo. */
+private object BirthDateMask : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digits = text.text
+        val masked = buildString {
+            digits.forEachIndexed { i, c ->
+                append(c)
+                if ((i == 1 || i == 3) && i < digits.lastIndex) append('/')
+            }
+        }
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int =
+                (offset + (if (offset > 2) 1 else 0) + (if (offset > 4) 1 else 0)).coerceIn(0, masked.length)
+
+            override fun transformedToOriginal(offset: Int): Int =
+                when {
+                    offset <= 2 -> offset
+                    offset <= 5 -> offset - 1
+                    else -> offset - 2
+                }.coerceIn(0, digits.length)
+        }
+        return TransformedText(AnnotatedString(masked), mapping)
+    }
+}
 
 /** As opções do `<select id="registerGender">` da web, na mesma ordem. */
 private val GENDER_OPTIONS = listOf(
@@ -83,6 +111,8 @@ fun RegisterScreen(
     var lgpdConsent by rememberSaveable { mutableStateOf(false) }
     var susCard by rememberSaveable { mutableStateOf("") }
     var gender by rememberSaveable { mutableStateOf("not_informed") }
+    /** Só os dígitos (DDMMAAAA); as barras são desenhadas por [BirthDateMask]. */
+    var birthDate by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
         // The `authModal` header in register mode: `fa-user` + "Cadastro", as the
@@ -192,6 +222,18 @@ fun RegisterScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
+            // `registerBirthDate` da web: obrigatório, 18 anos completos.
+            OutlinedTextField(
+                value = birthDate,
+                onValueChange = { birthDate = it.filter { c -> c.isDigit() }.take(8) },
+                label = { Text("Data de nascimento *") },
+                placeholder = { Text("DD/MM/AAAA") },
+                singleLine = true,
+                visualTransformation = BirthDateMask,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                supportingText = { Text("Idade mínima: 18 anos completos.") },
+                modifier = Modifier.fillMaxWidth(),
+            )
             // `registerSusCard`: maxlength 15.
             OutlinedTextField(
                 value = susCard,
@@ -258,7 +300,7 @@ fun RegisterScreen(
                     onClick = {
                         vm.register(
                             cpf, name, password, confirmPassword, email, phone, lgpdConsent, onRegistered,
-                            susCard = susCard, gender = gender,
+                            susCard = susCard, gender = gender, birthDate = birthDate,
                         )
                     },
                     enabled = !state.loading,
