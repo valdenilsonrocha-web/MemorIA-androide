@@ -525,7 +525,8 @@ private fun MedicationCustomizationMenu(state: MedEditState, vm: MedicationEditV
                             MedicationFormGlyph(
                                 form,
                                 MaterialTheme.colorScheme.primary,
-                                if (medicationFormImage(form.value) != null) 36.dp else 28.dp,
+                                if (hasFormIllustration(form.value)) 36.dp else 28.dp,
+                                capsuleColors = hexColor(state.capsuleColor1) to hexColor(state.capsuleColor2),
                             )
                             Text(form.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
