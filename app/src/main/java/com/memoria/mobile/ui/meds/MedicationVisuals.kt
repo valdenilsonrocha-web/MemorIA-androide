@@ -16,8 +16,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -223,9 +225,27 @@ fun medicationFormImage(value: String?): Int? = when (normalizeMedicationForm(va
     else -> null
 }
 
-/** The form's icon for pickers and lists: the illustration when there is one, else the outline. */
+/** Has the form a picture (the 3D capsule or an illustration) rather than an outline? */
+fun hasFormIllustration(value: String?): Boolean =
+    normalizeMedicationForm(value) == "capsula" || medicationFormImage(value) != null
+
+/**
+ * The form's icon for pickers and lists: the 3D capsule in [capsuleColors] (cap, body), the
+ * illustration when there is one, else the outline.
+ */
 @Composable
-fun MedicationFormGlyph(def: MedFormDef, color: Color, size: Dp, modifier: Modifier = Modifier) {
+fun MedicationFormGlyph(
+    def: MedFormDef,
+    color: Color,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    capsuleColors: Pair<Color, Color>? = null,
+) {
+    if (def.value == "capsula") {
+        val (cap, body) = capsuleColors ?: (hexColor("#e5e7eb") to hexColor("#2f7dff"))
+        Capsule3D(cap = cap, body = body, size = size, modifier = modifier)
+        return
+    }
     val image = medicationFormImage(def.value)
     if (image != null) {
         Image(painterResource(image), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(size))
@@ -304,13 +324,13 @@ fun MedicationIcon(look: MedicationLook?, size: Dp = 48.dp, modifier: Modifier =
             size = size,
             modifier = modifier,
         )
-        // `.medication-capsule-icon svg` is 48×24 (viewBox 32×32, so the 24px
-        // height sets the scale) — i.e. 3/8 of the 64px tile.
+        // The 3D capsule takes the same room as the other illustrations: 56px in
+        // the 64px tile, the whole tile inline.
         "capsula" -> IconTile(tile, radius, modifier) {
-            CapsuleCanvas(
-                hexColor(look?.capsuleColor1 ?: "#e5e7eb"),
-                hexColor(look?.capsuleColor2 ?: "#2f7dff"),
-                if (inline) tile * 0.75f else tile * 0.375f,
+            Capsule3D(
+                cap = hexColor(look?.capsuleColor1 ?: "#e5e7eb"),
+                body = hexColor(look?.capsuleColor2 ?: "#2f7dff"),
+                size = if (inline) tile else tile * (56f / 64f),
             )
         }
         // `.medication-image-icon img`: 56px inside the 64px tile; 28px inline.
@@ -366,25 +386,30 @@ fun FormSvgCanvas(def: MedFormDef, color: Color, size: Dp, modifier: Modifier = 
     }
 }
 
-/** The two-colour capsule SVG from `getMedicationFormMarkup('capsula')`. */
+/**
+ * The realistic 3D capsule (`capsula.png` of the new medication icons) in the user's two
+ * colours. The grey layers keep only the light and shade of the illustration, so any colour
+ * looks real: the shadow, the whole capsule tinted with [body], the cap tinted with [cap] on
+ * top (it is the longer half that overlaps the body) and the white gloss over everything.
+ */
 @Composable
-private fun CapsuleCanvas(c1: Color, c2: Color, size: Dp) {
-    val left = remember { PathParser().parsePathString("M16 10 L10 10 A6 6 0 0 0 10 22 L16 22 Z").toPath() }
-    val right = remember { PathParser().parsePathString("M16 10 L22 10 A6 6 0 0 1 22 22 L16 22 Z").toPath() }
-    Canvas(Modifier.size(size)) {
-        val k = this.size.minDimension / 32f
-        scale(k, k, pivot = Offset.Zero) {
-            drawPath(left, c1)
-            drawPath(right, c2)
-            drawRoundRect(
-                Color.Black.copy(alpha = .22f),
-                topLeft = Offset(4f, 10f),
-                size = Size(24f, 12f),
-                cornerRadius = CornerRadius(6f, 6f),
-                style = Stroke(1.5f),
-            )
-            drawLine(Color.Black.copy(alpha = .18f), Offset(16f, 10f), Offset(16f, 22f), strokeWidth = 1f)
-        }
+fun Capsule3D(cap: Color, body: Color, size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size)) {
+        val layer = Modifier.matchParentSize()
+        Image(painterResource(R.drawable.med_capsula_sombra), contentDescription = null, modifier = layer)
+        Image(
+            painterResource(R.drawable.med_capsula_corpo),
+            contentDescription = null,
+            modifier = layer,
+            colorFilter = ColorFilter.tint(body, BlendMode.Modulate),
+        )
+        Image(
+            painterResource(R.drawable.med_capsula_tampa),
+            contentDescription = null,
+            modifier = layer,
+            colorFilter = ColorFilter.tint(cap, BlendMode.Modulate),
+        )
+        Image(painterResource(R.drawable.med_capsula_brilho), contentDescription = null, modifier = layer)
     }
 }
 
