@@ -127,8 +127,8 @@ private fun NewCodeCard(state: ChartAccessUiState, vm: ChartAccessViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CenteredText(
-                "O profissional verá seus medicamentos, o que você tomou e quando, sinais vitais, " +
-                    "consultas, receitas e cuidadores. Você pode encerrar o acesso a qualquer momento.",
+                "O profissional verá seus medicamentos, o que você tomou e quando, sinais vitais, peso, " +
+                    "cuidados, sono, humor, consultas, receitas e cuidadores. Você pode encerrar o acesso a qualquer momento.",
             )
             Row(
                 Modifier

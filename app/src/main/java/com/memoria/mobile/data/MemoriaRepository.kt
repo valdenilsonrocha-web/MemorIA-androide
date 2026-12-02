@@ -11,6 +11,10 @@ import com.memoria.mobile.data.remote.Caregiver
 import com.memoria.mobile.data.remote.ChartAccess
 import com.memoria.mobile.data.remote.ChartCode
 import com.memoria.mobile.data.remote.ChartCodeRequest
+import com.memoria.mobile.data.remote.ChartDataRequest
+import com.memoria.mobile.data.remote.ChartMedicationPayload
+import com.memoria.mobile.data.remote.ChartSafetyPayload
+import com.memoria.mobile.data.remote.ChartWellbeingPayload
 import com.memoria.mobile.data.remote.ConsentRequest
 import com.memoria.mobile.data.remote.ConsultationPayload
 import com.memoria.mobile.data.remote.DeviceReportRequest
@@ -484,6 +488,42 @@ class MemoriaRepository(
         simpleResult(api().revokeChartAccess(id))
     }
 
+    /** Se há alguém com acesso ao prontuário: só então os dados do celular sobem. */
+    suspend fun setChartSharing(sharing: Boolean) = local.setUiSetting(KEY_CHART_SHARING, if (sharing) "1" else null)
+
+    /**
+     * Envia peso, cuidados, bem-estar e os detalhes dos remédios, que só existem no celular.
+     * Silencioso na falha, como os sinais vitais: o próximo registro manda a lista inteira.
+     */
+    suspend fun syncChartDataIfSharing() {
+        if (local.uiSetting(KEY_CHART_SHARING) != "1") return
+        val forms = local.medicationLooks().associate { it.medicationId to it.medicationForm }
+        val extras = local.medicationExtras().associateBy { it.medicationId }
+        val request = ChartDataRequest(
+            medications = (forms.keys + extras.keys).map { id ->
+                val extra = extras[id]
+                ChartMedicationPayload(
+                    medicationId = id,
+                    treatmentDurationDays = extra?.treatmentDurationDays,
+                    continuousUse = extra?.continuousUse ?: false,
+                    prescribingDoctor = extra?.prescribingDoctor.orEmpty(),
+                    dispensingPharmacy = extra?.dispensingPharmacy.orEmpty(),
+                    form = forms[id],
+                )
+            },
+            wellbeing = local.wellbeing().map {
+                ChartWellbeingPayload(
+                    date = it.date, sleepQuality = it.sleepQuality, sleepHours = it.sleepHours, hydration = it.hydration,
+                    mood = it.mood, moodNote = it.moodNote, activityType = it.activityType, activityDuration = it.activityDuration,
+                )
+            },
+            safety = local.safety().map {
+                ChartSafetyPayload(date = it.date, weight = it.weight, height = it.height, bmi = it.bmi, careLevel = it.careLevel)
+            },
+        )
+        call { simpleResult(api().putChartData(request)) }
+    }
+
     suspend fun googlePlayConfig(): ApiResult<com.memoria.mobile.data.remote.GooglePlayConfig> = call {
         envelopeValue(api().googlePlayConfig()) { it }
     }
@@ -678,6 +718,7 @@ class MemoriaRepository(
 
     private companion object {
         const val KEY_SNOOZE = "reminder_snooze_minutes"
+        private const val KEY_CHART_SHARING = "chart_sharing"
         const val KEY_SOUND = "reminder_sound"
         const val KEY_LOW_STOCK_ALERTS = "low_stock_alerts_enabled"
         const val KEY_EMERGENCY_MODE = "emergency_alert_mode"
