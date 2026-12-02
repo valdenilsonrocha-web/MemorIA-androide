@@ -444,3 +444,43 @@ data class DeviceReportRequest(
     val scheduledAlarms: Int? = null,
     val events: List<DeviceReportEvent> = emptyList(),
 )
+
+// ---- Prontuário de medicamentos (médico e enfermeiro) ----------------------
+
+@JsonClass(generateAdapter = true)
+data class ChartCodeRequest(val consent: Boolean)
+
+/** O código de uso único que o paciente mostra na consulta. */
+@JsonClass(generateAdapter = true)
+data class ChartCode(
+    val code: String,
+    val expiresAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class ChartAccess(
+    val professionals: List<ChartProfessional> = emptyList(),
+    val recent: List<ChartAccessEntry> = emptyList(),
+)
+
+/** Quem tem acesso agora. [id] é o da autorização, e não o do profissional. */
+@JsonClass(generateAdapter = true)
+data class ChartProfessional(
+    val id: String,
+    val name: String = "",
+    /** medico | enfermeiro */
+    val profession: String? = null,
+    val councilNumber: String? = null,
+    val councilState: String? = null,
+    val grantedAt: String? = null,
+    val lastAccessAt: String? = null,
+)
+
+/** Uma consulta ao prontuário, inclusive de quem já perdeu o acesso. */
+@JsonClass(generateAdapter = true)
+data class ChartAccessEntry(
+    val name: String = "",
+    /** link | chart | prescription */
+    val action: String = "",
+    val at: String? = null,
+)

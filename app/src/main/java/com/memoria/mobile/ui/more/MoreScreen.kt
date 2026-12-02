@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Battery5Bar
+import androidx.compose.material.icons.filled.MedicalInformation
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MonitorHeart
@@ -116,6 +117,10 @@ private val ENTRIES = listOf(
     MoreEntry(
         Routes.DOCTORS, "Meus Médicos",
         MenuIcon.Picture(R.drawable.ic_menu_doctors, Color(0xFFF8FCFF)),
+    ),
+    MoreEntry(
+        Routes.CHART_ACCESS, "Médicos e Enfermeiros",
+        MenuIcon.Glyph(Icons.Filled.MedicalInformation, Color(0xFF0053D6), Brush.linearGradient(listOf(Color(0xFFE0EDFF), Color(0xFFE0EDFF)))),
     ),
     // `.health-menu-icon`: coração vermelho sobre degradê rosado.
     MoreEntry(
