@@ -40,4 +40,15 @@ object RegistrationValidation {
             null
         }
     }
+
+    /** `saveProfile` of the web: the age is optional, but when typed it must be 18 to 150. */
+    fun profileAgeError(age: String): String? {
+        val typed = age.trim()
+        if (typed.isEmpty()) return null
+        return if (typed.toIntOrNull()?.let { it in MIN_AGE..150 } == true) {
+            null
+        } else {
+            "❌ A idade deve ser de pelo menos 18 anos."
+        }
+    }
 }

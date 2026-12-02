@@ -12,6 +12,7 @@ import com.memoria.mobile.data.local.EmergencyContactRecord
 import com.memoria.mobile.data.remote.Caregiver
 import com.memoria.mobile.data.remote.ProfileUpdateRequest
 import com.memoria.mobile.data.remote.User
+import com.memoria.mobile.ui.auth.RegistrationValidation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -118,12 +119,16 @@ class ProfileViewModel(
     fun onPhone(v: String) { _state.update { it.copy(phone = v) } }
 
     /**
-     * "Salvar Informações". The web keeps no validation here (it saves whatever
-     * is typed) and never touches the caregivers on this button, so neither does
+     * "Salvar Informações". Like the web's `saveProfile()`, an age under 18 is
+     * refused. The web never touches the caregivers on this button, so neither does
      * the phone: blank fields go up as null, which the server ignores.
      */
     fun saveProfile() {
         val s = _state.value
+        RegistrationValidation.profileAgeError(s.age)?.let { message ->
+            _state.update { it.copy(error = message) }
+            return
+        }
         _state.value = s.copy(saving = true)
         viewModelScope.launch {
             repo.local.setUiSetting(KEY_AGE, s.age.trim().ifBlank { null })

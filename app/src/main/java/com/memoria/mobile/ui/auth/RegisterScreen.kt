@@ -58,7 +58,7 @@ import com.memoria.mobile.ui.common.FitText
 import androidx.compose.foundation.layout.heightIn
 
 /** Mostra os dígitos digitados (DDMMAAAA) como DD/MM/AAAA, com o cursor no lugar certo. */
-private object BirthDateMask : VisualTransformation {
+internal object BirthDateMask : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val digits = text.text
         val masked = buildString {
