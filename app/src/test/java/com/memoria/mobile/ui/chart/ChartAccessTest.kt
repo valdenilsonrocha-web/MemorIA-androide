@@ -22,7 +22,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChartAccessTest {
 
-    private val repo = mockk<MemoriaRepository> { every { currentBaseUrl() } returns "https://exemplo.com/" }
+    private val repo = mockk<MemoriaRepository> {
+        every { currentBaseUrl() } returns "https://exemplo.com/"
+        coEvery { setChartSharing(any()) } returns Unit
+        coEvery { syncChartDataIfSharing() } returns Unit
+    }
 
     @Before fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun tearDown() { Dispatchers.resetMain() }
@@ -47,6 +51,17 @@ class ChartAccessTest {
         vm.revoke(doctor)
         assertEquals(listOf(doctor), vm.state.value.professionals)
         assertEquals("sem rede", vm.state.value.error)
+    }
+
+    @Test fun `phone data goes up only while someone has access`() {
+        val doctor = ChartProfessional(id = "g1", name = "Dra. Teste")
+        coEvery { repo.chartAccess() } returns ApiResult.Ok(com.memoria.mobile.data.remote.ChartAccess(listOf(doctor)))
+        coEvery { repo.revokeChartAccess("g1") } returns ApiResult.Ok(Unit)
+        val vm = ChartAccessViewModel(repo)
+        vm.load()
+        coVerify(exactly = 1) { repo.setChartSharing(true) }
+        vm.revoke(doctor)
+        coVerify(exactly = 1) { repo.setChartSharing(false) }
     }
 
     @Test fun `labels the patient reads`() {

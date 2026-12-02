@@ -289,6 +289,7 @@ class MedicationEditViewModel(private val repo: MemoriaRepository) : ViewModel()
             )
         )
         repo.local.saveMedicationLook(s.look.copy(medicationId = medicationId))
+        repo.syncChartDataIfSharing()
     }
 
     /**

@@ -83,6 +83,9 @@ interface ApiService {
     @POST("prontuario/meu/codigo")
     suspend fun newChartCode(@Body body: ChartCodeRequest): Response<Envelope<ChartCode>>
 
+    @PUT("prontuario/meu/dados")
+    suspend fun putChartData(@Body body: ChartDataRequest): Response<SimpleResponse>
+
     @GET("prontuario/meu/acessos")
     suspend fun chartAccess(): Response<Envelope<ChartAccess>>
 

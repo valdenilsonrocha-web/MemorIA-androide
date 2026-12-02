@@ -36,11 +36,14 @@ class ChartAccessViewModel(private val repo: MemoriaRepository) : ViewModel() {
     fun load() {
         viewModelScope.launch {
             when (val r = repo.chartAccess()) {
-                is ApiResult.Ok -> _state.update { it.copy(
-                    loading = false,
-                    professionals = r.value.professionals,
-                    recent = r.value.recent,
-                ) }
+                is ApiResult.Ok -> {
+                    _state.update { it.copy(
+                        loading = false,
+                        professionals = r.value.professionals,
+                        recent = r.value.recent,
+                    ) }
+                    shareOrStop()
+                }
                 is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }
             }
         }
@@ -57,10 +60,20 @@ class ChartAccessViewModel(private val repo: MemoriaRepository) : ViewModel() {
         _state.update { it.copy(generating = true) }
         viewModelScope.launch {
             when (val r = repo.newChartCode()) {
-                is ApiResult.Ok -> _state.update { it.copy(generating = false, code = r.value) }
+                is ApiResult.Ok -> {
+                    _state.update { it.copy(generating = false, code = r.value) }
+                    shareOrStop()
+                }
                 is ApiResult.Err -> _state.update { it.copy(generating = false, error = r.message) }
             }
         }
+    }
+
+    /** Com alguém autorizado (ou um código à espera), os dados do celular sobem; senão, param. */
+    private suspend fun shareOrStop() {
+        val s = _state.value
+        repo.setChartSharing(s.professionals.isNotEmpty() || s.code != null)
+        repo.syncChartDataIfSharing()
     }
 
     fun revoke(professional: ChartProfessional) {
@@ -71,6 +84,7 @@ class ChartAccessViewModel(private val repo: MemoriaRepository) : ViewModel() {
                         professionals = it.professionals.filterNot { item -> item.id == professional.id },
                         message = "✅ Acesso encerrado.",
                     ) }
+                    shareOrStop()
                 }
                 is ApiResult.Err -> _state.update { it.copy(error = r.message) }
             }
