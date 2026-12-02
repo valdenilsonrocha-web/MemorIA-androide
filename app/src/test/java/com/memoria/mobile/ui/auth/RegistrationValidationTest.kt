@@ -30,4 +30,14 @@ class RegistrationValidationTest {
         assertEquals("Data de nascimento inválida.", error("01011899"))
         assertEquals("Data de nascimento inválida.", error("01012030"))
     }
+
+    @Test fun `profile age is optional but never under eighteen`() {
+        assertNull(RegistrationValidation.profileAgeError(""))
+        assertNull(RegistrationValidation.profileAgeError("18"))
+        assertNull(RegistrationValidation.profileAgeError("150"))
+        val refused = "❌ A idade deve ser de pelo menos 18 anos."
+        assertEquals(refused, RegistrationValidation.profileAgeError("17"))
+        assertEquals(refused, RegistrationValidation.profileAgeError("0"))
+        assertEquals(refused, RegistrationValidation.profileAgeError("151"))
+    }
 }

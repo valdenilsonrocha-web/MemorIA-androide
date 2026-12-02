@@ -8,13 +8,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -366,20 +373,15 @@ private fun SafetyPanel(state: HealthUiState, vm: HealthViewModel) {
         Hint("O IMC é calculado automaticamente com base no peso, altura e sexo informado.")
     }
 
-    MetricCard(Icons.Filled.Notifications, Tone.RED, "Escala de Cuidados") {
+    MetricCard(
+        Icons.Filled.Notifications,
+        Tone.RED,
+        "Escala de Cuidados",
+        // Por baixo do ícone, à largura toda do cartão: dentro da coluna do texto os
+        // quatro retângulos ficavam empurrados para a direita.
+        fullWidth = { CareLevelGrid(selected = state.careLevel, onSelect = vm::onCareLevel) },
+    ) {
         Hint("Registre o nível de atenção de que a pessoa precisa.")
-        CARE_LEVELS.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { level ->
-                    CareLevelCard(
-                        level = level,
-                        selected = state.careLevel == level.level,
-                        onClick = { vm.onCareLevel(level.level) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
     }
 
     SaveButton("Salvar Segurança", vm::saveSafety)
@@ -387,26 +389,59 @@ private fun SafetyPanel(state: HealthUiState, vm: HealthViewModel) {
     HistorySection(state.safety.take(10)) { SafetyHistoryItem(it) }
 }
 
+/** Os quatro níveis em 2×2, todos com a largura e a altura do maior deles. */
+@Composable
+private fun CareLevelGrid(selected: Int?, onSelect: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CARE_LEVELS.chunked(2).forEach { pair ->
+            Row(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pair.forEach { level ->
+                    CareLevelCard(
+                        level = level,
+                        selected = selected == level.level,
+                        onClick = { onSelect(level.level) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Um nível: o escolhido inverte as cores (fundo forte, letra branca), para se ver de longe. */
 @Composable
 private fun CareLevelCard(level: CareLevel, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val content = if (selected) Color.White else level.fg
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(level.bg)
-            .border(2.5.dp, if (selected) level.fg else Color.Transparent, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) level.fg else level.bg)
+            .border(1.5.dp, level.fg.copy(alpha = if (selected) 1f else 0.35f), RoundedCornerShape(14.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = "${level.title}: ${level.description}" }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(level.icon, contentDescription = null, tint = level.fg, modifier = Modifier.size(22.dp))
-        Text(level.title, color = level.fg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        // O mesmo círculo branco nos quatro: sem ele o triângulo parecia maior que os outros.
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(level.icon, contentDescription = null, tint = level.fg, modifier = Modifier.size(26.dp))
+        }
+        Text(level.title, color = content, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
         Text(
             level.description,
-            color = level.fg.copy(alpha = 0.75f),
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            color = content,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             textAlign = TextAlign.Center,
         )
     }
@@ -452,6 +487,8 @@ private fun MetricCard(
     icon: ImageVector,
     tone: Tone,
     label: String,
+    /** Conteúdo por baixo do cabeçalho, centrado na largura toda do cartão. */
+    fullWidth: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -476,6 +513,9 @@ private fun MetricCard(
                 Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 content()
             }
+        }
+        if (fullWidth != null) {
+            Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) { fullWidth() }
         }
     }
 }
