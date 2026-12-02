@@ -28,8 +28,8 @@ android {
         applicationId = "com.memoria.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "5.14.0-teste"
+        versionCode = 30
+        versionName = "5.14.1-teste"
 
         // Default public backend base URL (no trailing slash, WITHOUT /api — the
         // client appends /api, mirroring the web frontend's runtime-config.js).
