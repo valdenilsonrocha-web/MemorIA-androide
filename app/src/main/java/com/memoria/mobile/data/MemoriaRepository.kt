@@ -8,6 +8,9 @@ import com.memoria.mobile.data.remote.ApiProvider
 import com.memoria.mobile.data.remote.ApiService
 import com.memoria.mobile.data.remote.AuthData
 import com.memoria.mobile.data.remote.Caregiver
+import com.memoria.mobile.data.remote.ChartAccess
+import com.memoria.mobile.data.remote.ChartCode
+import com.memoria.mobile.data.remote.ChartCodeRequest
 import com.memoria.mobile.data.remote.ConsentRequest
 import com.memoria.mobile.data.remote.ConsultationPayload
 import com.memoria.mobile.data.remote.DeviceReportRequest
@@ -464,6 +467,21 @@ class MemoriaRepository(
 
     suspend fun deletePrescription(id: String): ApiResult<Unit> = call {
         simpleResult(api().deletePrescription(id))
+    }
+
+    // ---- Prontuário (médico e enfermeiro) ----
+
+    /** Só se chama com a autorização do paciente marcada: o servidor guarda a hora dela. */
+    suspend fun newChartCode(): ApiResult<ChartCode> = call {
+        envelopeValue(api().newChartCode(ChartCodeRequest(consent = true))) { it }
+    }
+
+    suspend fun chartAccess(): ApiResult<ChartAccess> = call {
+        envelopeValue(api().chartAccess()) { it }
+    }
+
+    suspend fun revokeChartAccess(id: String): ApiResult<Unit> = call {
+        simpleResult(api().revokeChartAccess(id))
     }
 
     suspend fun googlePlayConfig(): ApiResult<com.memoria.mobile.data.remote.GooglePlayConfig> = call {
