@@ -11,6 +11,7 @@ import com.memoria.mobile.data.local.MedicationLook
 import com.memoria.mobile.data.remote.Medication
 import com.memoria.mobile.ui.common.Schedule
 import com.memoria.mobile.ui.meds.treatmentEndDate
+import com.memoria.mobile.util.BrazilianPhone
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +45,14 @@ data class ReplenishmentItem(
     val stockEndDate: LocalDate,
     val purchaseDate: LocalDate,
     val urgency: Urgency,
+    /** Farmácia do medicamento: o fornecedor (Premium) ou a farmácia anotada no cadastro. */
+    val pharmacyName: String = "",
+    /** WhatsApp do fornecedor; vazio quando não há (aí o usuário escolhe o contato). */
+    val pharmacyPhone: String = "",
 ) {
+    /** O pedido à farmácia só faz sentido enquanto o remédio ainda é usado. */
+    val canAskPharmacy: Boolean get() = urgency != Urgency.NONE
+
     /** `urgencyText`. */
     val purchaseText: String
         get() = when {
@@ -58,7 +66,29 @@ data class ReplenishmentUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val items: List<ReplenishmentItem> = emptyList(),
+    val patientName: String = "",
+    val patientPhone: String = "",
 )
+
+/**
+ * Texto do pedido à farmácia, como foi pedido: o remédio "tal" do usuário
+ * "fulano" com número tal está prestes a acabar, favor entrar em contato para reposição.
+ */
+fun pharmacyMessage(item: ReplenishmentItem, patientName: String, patientPhone: String): String {
+    val med = listOf(item.medication.name.trim(), item.medication.dosage.trim())
+        .filter { it.isNotEmpty() }
+        .joinToString(" ")
+        .ifEmpty { "Medicamento" }
+    val who = patientName.trim().ifEmpty { "paciente" }
+    val phone = BrazilianPhone.local(patientPhone)
+        ?.let { ", com número ${BrazilianPhone.format(it)}," }
+        .orEmpty()
+    val greeting = item.pharmacyName.trim().takeIf { it.isNotEmpty() }?.let { "Olá, $it!\n\n" }.orEmpty()
+    return greeting +
+        "O remédio \"$med\" do usuário \"$who\"$phone está prestes a acabar. " +
+        "Favor entrar em contato para reposição.\n\n" +
+        "(Enviado pelo app MemorIA)"
+}
 
 class ReplenishmentViewModel(private val repo: MemoriaRepository) : ViewModel() {
 
@@ -72,8 +102,12 @@ class ReplenishmentViewModel(private val repo: MemoriaRepository) : ViewModel() 
                 is ApiResult.Ok -> {
                     val extras = repo.local.medicationExtras().associateBy { it.medicationId }
                     val looks = repo.local.medicationLooks().associateBy { it.medicationId }
+                    // Nome e telefone vão no pedido à farmácia; sem eles a tela funciona igual.
+                    val user = (repo.me() as? ApiResult.Ok)?.value
                     _state.value = ReplenishmentUiState(
                         loading = false,
+                        patientName = user?.name.orEmpty(),
+                        patientPhone = user?.phone.orEmpty(),
                         items = r.value.filter { it.active }
                             .map { m -> forecast(m, m.id?.let { extras[it] }, m.id?.let { looks[it] }) }
                             // The web lists continuous-use medications first (stable sort).
@@ -122,6 +156,9 @@ class ReplenishmentViewModel(private val repo: MemoriaRepository) : ViewModel() 
             stockEndDate = stockEnd,
             purchaseDate = purchase,
             urgency = urgency,
+            pharmacyName = med.supplier?.name?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extras?.dispensingPharmacy?.trim().orEmpty(),
+            pharmacyPhone = med.supplier?.phone?.trim().orEmpty(),
         )
     }
 }

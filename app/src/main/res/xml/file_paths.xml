@@ -6,4 +6,6 @@
 -->
 <paths>
     <cache-path name="images" path="images/" />
+    <!-- O relatório em PDF que vai anexado ao e-mail (Relatórios → Enviar por e-mail). -->
+    <cache-path name="reports" path="reports/" />
 </paths>

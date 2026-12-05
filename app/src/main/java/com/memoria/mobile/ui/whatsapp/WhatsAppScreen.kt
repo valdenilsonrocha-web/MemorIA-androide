@@ -167,8 +167,10 @@ fun WhatsAppScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                         )
                         OutlinedButton(
                             onClick = {
-                                vm.addCaregiver(cgName, cgPhone, cgRelation)
-                                cgName = ""; cgPhone = ""; cgRelation = ""
+                                // Só limpa quando entrou: com erro, o que foi digitado fica para corrigir.
+                                if (vm.addCaregiver(cgName, cgPhone, cgRelation)) {
+                                    cgName = ""; cgPhone = ""; cgRelation = ""
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -208,12 +210,21 @@ private fun CaregiverCard(caregiver: Caregiver, onRemove: () -> Unit) {
                 Text(caregiver.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
                     buildString {
-                        append(caregiver.phone)
+                        append(BrazilianPhone.format(caregiver.phone))
                         if (caregiver.relation.isNotBlank()) append(" · ${caregiver.relation}")
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Número gravado antes da validação: o alerta não chega nele.
+                BrazilianPhone.error(caregiver.phone, "Número")?.let { problem ->
+                    Text(
+                        "⚠ $problem O alerta não chega neste número: remova e adicione de novo.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
             IconButton(onClick = onRemove) {
                 Icon(Icons.Filled.Delete, contentDescription = "Remover cuidador")

@@ -214,11 +214,16 @@ class ProfileViewModel(
             _state.update { it.copy(error = "❌ Preencha os campos obrigatórios do contato") }
             return
         }
+        // Número com dígito a mais ia para o servidor e o alerta nunca chegava (era lido como +45).
+        com.memoria.mobile.util.BrazilianPhone.error(phone, "Telefone do contato")?.let { problem ->
+            _state.update { it.copy(error = "❌ $problem") }
+            return
+        }
         val contact = EmergencyContactRecord(
             id = editing?.id ?: UUID.randomUUID().toString(),
             name = name.trim(),
             relation = relation.trim(),
-            phone = phone.trim(),
+            phone = com.memoria.mobile.util.BrazilianPhone.local(phone) ?: phone.trim(),
             email = email.trim(),
             title = title.ifBlank { "auto" },
         )
@@ -327,8 +332,11 @@ class ProfileViewModel(
 }
 
 private fun List<EmergencyContactRecord>.toCaregivers(): List<Caregiver> =
-    map { Caregiver(name = it.name, phone = it.phone, relation = it.relation) }
-        .filter { it.phone.isNotEmpty() }
+    // Só os números que existem: um inválido faria o servidor recusar a lista toda.
+    mapNotNull { contact ->
+        com.memoria.mobile.util.BrazilianPhone.local(contact.phone)
+            ?.let { Caregiver(name = contact.name, phone = it, relation = contact.relation) }
+    }
 
 private fun String.digitsOnly(): String = filter { it.isDigit() }
 

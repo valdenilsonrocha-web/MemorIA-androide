@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.memoria.mobile.data.ApiResult
 import com.memoria.mobile.data.MemoriaRepository
 import com.memoria.mobile.data.remote.Caregiver
+import com.memoria.mobile.util.BrazilianPhone
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,16 +48,19 @@ class WhatsAppViewModel(private val repo: MemoriaRepository) : ViewModel() {
 
     fun onPatientPhone(v: String) { _state.update { it.copy(patientPhone = v) } }
 
-    fun addCaregiver(name: String, phone: String, relation: String) {
+    /** Adiciona o cuidador; false (com o erro no estado) quando falta algo ou o telefone não existe. */
+    fun addCaregiver(name: String, phone: String, relation: String): Boolean {
         val s = _state.value
-        val digits = phone.filter { it.isDigit() }
+        val phoneError = BrazilianPhone.error(phone, "Telefone do cuidador")
         when {
-            !s.canAddCaregiver -> { _state.value = s.copy(error = caregiverLimitMessage(s.maxCaregivers)); return }
-            name.isBlank() -> { _state.value = s.copy(error = "Informe o nome do cuidador."); return }
-            digits.length < 10 -> { _state.value = s.copy(error = "Telefone do cuidador inválido (DDD + número)."); return }
+            !s.canAddCaregiver -> { _state.value = s.copy(error = caregiverLimitMessage(s.maxCaregivers)); return false }
+            name.isBlank() -> { _state.value = s.copy(error = "Informe o nome do cuidador."); return false }
+            phoneError != null -> { _state.value = s.copy(error = phoneError); return false }
         }
-        val caregiver = Caregiver(name = name.trim(), phone = digits, relation = relation.trim())
+        // Grava só DDD + número: o servidor põe o 55.
+        val caregiver = Caregiver(name = name.trim(), phone = BrazilianPhone.local(phone)!!, relation = relation.trim())
         _state.value = s.copy(caregivers = s.caregivers + caregiver, error = null)
+        return true
     }
 
     fun removeCaregiver(caregiver: Caregiver) {
@@ -65,6 +69,11 @@ class WhatsAppViewModel(private val repo: MemoriaRepository) : ViewModel() {
 
     fun save() {
         val s = _state.value
+        s.caregivers.firstOrNull { !BrazilianPhone.isValid(it.phone) }?.let { bad ->
+            _state.value = s.copy(error = "O telefone de ${bad.name.ifBlank { "um cuidador" }} está errado " +
+                "(${bad.phone}). Remova e adicione de novo com DDD + número.")
+            return
+        }
         _state.value = s.copy(saving = true, error = null)
         viewModelScope.launch {
             when (val r = repo.setCaregivers(s.caregivers, s.patientPhone)) {
