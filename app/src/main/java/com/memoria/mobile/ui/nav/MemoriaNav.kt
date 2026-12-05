@@ -47,6 +47,7 @@ import com.memoria.mobile.ui.common.SystemBarIcons
 import com.memoria.mobile.ui.common.reminderScheduler
 import com.memoria.mobile.ui.common.repoViewModel
 import com.memoria.mobile.ui.common.repository
+import com.memoria.mobile.ui.chart.ChartAccessScreen
 import com.memoria.mobile.ui.doctors.MyDoctorsScreen
 import com.memoria.mobile.ui.health.HealthScreen
 import com.memoria.mobile.ui.help.HelpScreen
@@ -342,6 +343,7 @@ private fun MainFlow(onLogout: () -> Unit) {
                 }
                 composable(Routes.REPLENISHMENT) { ReplenishmentScreen(onBack = back) }
                 composable(Routes.DOCTORS) { MyDoctorsScreen(onBack = back) }
+                composable(Routes.CHART_ACCESS) { ChartAccessScreen() }
                 composable(Routes.PRESCRIPTIONS) {
                     PrescriptionsScreen(onBack = back, onOpenPlans = { nav.navigate(Routes.PLANS) })
                 }

@@ -48,6 +48,8 @@ data class RegisterRequest(
     val susCard: String? = null,
     /** `registerGender` da web: not_informed | female | male | other. */
     val gender: String? = null,
+    /** `registerBirthDate` da web: `yyyy-MM-dd`, 18 anos completos. */
+    val birthDate: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -441,4 +443,86 @@ data class DeviceReportRequest(
     val fullScreenAllowed: Boolean? = null,
     val scheduledAlarms: Int? = null,
     val events: List<DeviceReportEvent> = emptyList(),
+)
+
+// ---- Prontuário de medicamentos (médico e enfermeiro) ----------------------
+
+@JsonClass(generateAdapter = true)
+data class ChartCodeRequest(val consent: Boolean)
+
+/** O código de uso único que o paciente mostra na consulta. */
+@JsonClass(generateAdapter = true)
+data class ChartCode(
+    val code: String,
+    val expiresAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class ChartAccess(
+    val professionals: List<ChartProfessional> = emptyList(),
+    val recent: List<ChartAccessEntry> = emptyList(),
+)
+
+/**
+ * O que o servidor não tem coluna para guardar e o médico precisa ver. Só vai enquanto o
+ * paciente compartilha o prontuário; ao encerrar o último acesso, o servidor apaga.
+ */
+@JsonClass(generateAdapter = true)
+data class ChartDataRequest(
+    val medications: List<ChartMedicationPayload>,
+    val wellbeing: List<ChartWellbeingPayload>,
+    val safety: List<ChartSafetyPayload>,
+)
+
+@JsonClass(generateAdapter = true)
+data class ChartMedicationPayload(
+    val medicationId: String,
+    val treatmentDurationDays: Int? = null,
+    val continuousUse: Boolean = false,
+    val prescribingDoctor: String = "",
+    val dispensingPharmacy: String = "",
+    val form: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class ChartWellbeingPayload(
+    val date: String,
+    val sleepQuality: Int? = null,
+    val sleepHours: Double? = null,
+    val hydration: Double? = null,
+    val mood: Int? = null,
+    val moodNote: String = "",
+    val activityType: String = "",
+    val activityDuration: Int? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class ChartSafetyPayload(
+    val date: String,
+    val weight: Double? = null,
+    val height: Double? = null,
+    val bmi: Double? = null,
+    val careLevel: Int? = null,
+)
+
+/** Quem tem acesso agora. [id] é o da autorização, e não o do profissional. */
+@JsonClass(generateAdapter = true)
+data class ChartProfessional(
+    val id: String,
+    val name: String = "",
+    /** medico | enfermeiro */
+    val profession: String? = null,
+    val councilNumber: String? = null,
+    val councilState: String? = null,
+    val grantedAt: String? = null,
+    val lastAccessAt: String? = null,
+)
+
+/** Uma consulta ao prontuário, inclusive de quem já perdeu o acesso. */
+@JsonClass(generateAdapter = true)
+data class ChartAccessEntry(
+    val name: String = "",
+    /** link | chart | prescription */
+    val action: String = "",
+    val at: String? = null,
 )

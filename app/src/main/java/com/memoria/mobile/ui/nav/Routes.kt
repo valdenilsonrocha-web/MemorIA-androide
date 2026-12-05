@@ -25,6 +25,7 @@ object Routes {
     const val REPORTS = "reports"
     const val REPLENISHMENT = "replenishment"
     const val DOCTORS = "doctors"
+    const val CHART_ACCESS = "chart_access"
     const val PRESCRIPTIONS = "prescriptions"
     const val PROFILE = "profile"
     const val PLANS = "plans"

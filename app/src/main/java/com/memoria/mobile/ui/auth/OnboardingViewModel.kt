@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.Year
 
 /**
  * The web's first-run setup (`setupOnboarding()` in app.js) keeps its answers in
@@ -37,9 +36,6 @@ object OnboardingPrefs {
 
     fun alertDisplayType(context: Context): String =
         prefs(context).getString(KEY_ALERT_TYPE, "fullscreen") ?: "fullscreen"
-
-    fun birthYear(context: Context): Int? =
-        prefs(context).getInt(KEY_BIRTH_YEAR, 0).takeIf { it > 0 }
 
     internal fun save(context: Context, alertType: String, birthYear: Int) {
         prefs(context).edit()
@@ -64,7 +60,8 @@ enum class OnboardingSound(val webId: String, val label: String) {
 data class OnboardingUiState(
     val step: Int = 0,
     val name: String = "",
-    val birthYear: String = "",
+    /** The 8 digits of the "DD/MM/AAAA" field. */
+    val birthDate: String = "",
     val alertType: String = "fullscreen",
     val sound: OnboardingSound = OnboardingSound.DEFAULT,
     val saving: Boolean = false,
@@ -81,7 +78,6 @@ class OnboardingViewModel(
 
     private val _state = MutableStateFlow(
         OnboardingUiState(
-            birthYear = OnboardingPrefs.birthYear(app)?.toString().orEmpty(),
             alertType = OnboardingPrefs.alertDisplayType(app),
         ),
     )
@@ -105,8 +101,8 @@ class OnboardingViewModel(
 
     fun onName(value: String) { _state.update { it.copy(name = value.take(80)) } }
 
-    fun onBirthYear(value: String) {
-        _state.update { it.copy(birthYear = value.filter { it.isDigit() }.take(4)) }
+    fun onBirthDate(value: String) {
+        _state.update { it.copy(birthDate = value.filter { c -> c.isDigit() }.take(8)) }
     }
 
     fun onAlertType(value: String) { _state.update { it.copy(alertType = value) } }
@@ -128,9 +124,9 @@ class OnboardingViewModel(
                 return
             }
             2 -> {
-                val year = s.birthYear.toIntOrNull()
-                if (year == null || year < 1900 || year > Year.now().value) {
-                    _state.value = s.copy(toast = "⚠️ Informe um ano de nascimento válido.")
+                val iso = RegistrationValidation.birthDigitsToIso(s.birthDate)
+                if (RegistrationValidation.birthDateError(iso) != null) {
+                    _state.value = s.copy(toast = ADULT_ONLY_MESSAGE)
                     return
                 }
             }
@@ -147,7 +143,7 @@ class OnboardingViewModel(
         if (s.saving) return
         _state.value = s.copy(saving = true)
         viewModelScope.launch {
-            OnboardingPrefs.save(app, s.alertType, s.birthYear.toIntOrNull() ?: 0)
+            OnboardingPrefs.save(app, s.alertType, s.birthDate.takeLast(4).toIntOrNull() ?: 0)
             runCatching {
                 repo.setReminderSound(s.sound.webId)
                 scheduler.reschedule()
@@ -167,5 +163,9 @@ class OnboardingViewModel(
 
     companion object {
         const val LAST_STEP = 4
+
+        /** The web's toast, shown by `isAdultBirthDate` in the same step. */
+        const val ADULT_ONLY_MESSAGE =
+            "⚠️ Informe uma data válida. É necessário ter 18 anos ou mais para usar o aplicativo."
     }
 }

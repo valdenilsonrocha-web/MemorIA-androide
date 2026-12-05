@@ -8,13 +8,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -211,12 +218,11 @@ private fun VitalSignsPanel(state: HealthUiState, vm: HealthViewModel) {
         )
     }
 
-    MetricCard(Icons.Filled.MonitorHeart, Tone.RED, "Pressão Arterial") {
+    MetricCard(Icons.Filled.MonitorHeart, Tone.RED, "Pressão Arterial (mmHg)") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             NumberInput(state.systolic, vm::onSystolic, "Sistólica", Modifier.weight(1f))
             Text("/", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             NumberInput(state.diastolic, vm::onDiastolic, "Diastólica", Modifier.weight(1f))
-            UnitLabel("mmHg")
         }
         StatusBadge(bloodPressureStatus(state.systolic.toDoubleOrNullBr(), state.diastolic.toDoubleOrNullBr()))
     }
@@ -351,35 +357,22 @@ private fun SafetyPanel(state: HealthUiState, vm: HealthViewModel) {
     }
 
     MetricCard(Icons.Filled.Calculate, Tone.PURPLE, "IMC (Índice de Massa Corporal)") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = state.bmi?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
-                onValueChange = {},
-                readOnly = true,
-                singleLine = true,
-                placeholder = { Text("Calculado automaticamente") },
-                modifier = Modifier.weight(1f),
-            )
-            UnitLabel("kg/m²")
-        }
+        OutlinedTextField(
+            value = state.bmi?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            placeholder = { Text("Calculado automaticamente") },
+            trailingIcon = { UnitLabel("kg/m²", Modifier.padding(end = 14.dp)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
         StatusBadge(bmiStatus(state.bmi, state.resolvedSex))
         Hint("O IMC é calculado automaticamente com base no peso, altura e sexo informado.")
     }
 
     MetricCard(Icons.Filled.Notifications, Tone.RED, "Escala de Cuidados") {
         Hint("Registre o nível de atenção de que a pessoa precisa.")
-        CARE_LEVELS.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { level ->
-                    CareLevelCard(
-                        level = level,
-                        selected = state.careLevel == level.level,
-                        onClick = { vm.onCareLevel(level.level) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
+        CareLevelGrid(selected = state.careLevel, onSelect = vm::onCareLevel)
     }
 
     SaveButton("Salvar Segurança", vm::saveSafety)
@@ -387,26 +380,59 @@ private fun SafetyPanel(state: HealthUiState, vm: HealthViewModel) {
     HistorySection(state.safety.take(10)) { SafetyHistoryItem(it) }
 }
 
+/** Os quatro níveis em 2×2, todos com a largura e a altura do maior deles. */
+@Composable
+private fun CareLevelGrid(selected: Int?, onSelect: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CARE_LEVELS.chunked(2).forEach { pair ->
+            Row(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pair.forEach { level ->
+                    CareLevelCard(
+                        level = level,
+                        selected = selected == level.level,
+                        onClick = { onSelect(level.level) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Um nível: o escolhido inverte as cores (fundo forte, letra branca), para se ver de longe. */
 @Composable
 private fun CareLevelCard(level: CareLevel, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val content = if (selected) Color.White else level.fg
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(level.bg)
-            .border(2.5.dp, if (selected) level.fg else Color.Transparent, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) level.fg else level.bg)
+            .border(1.5.dp, level.fg.copy(alpha = if (selected) 1f else 0.35f), RoundedCornerShape(14.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = "${level.title}: ${level.description}" }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(level.icon, contentDescription = null, tint = level.fg, modifier = Modifier.size(22.dp))
-        Text(level.title, color = level.fg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        // O mesmo círculo branco nos quatro: sem ele o triângulo parecia maior que os outros.
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(level.icon, contentDescription = null, tint = level.fg, modifier = Modifier.size(26.dp))
+        }
+        Text(level.title, color = content, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
         Text(
             level.description,
-            color = level.fg.copy(alpha = 0.75f),
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            color = content,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             textAlign = TextAlign.Center,
         )
     }
@@ -446,7 +472,10 @@ private fun SectionTitle(icon: ImageVector, title: String) {
     }
 }
 
-/** `.health-metric-card`: ícone colorido à esquerda, rótulo e campos à direita. */
+/**
+ * `.health-metric-card`: ícone e rótulo em cima e o conteúdo por baixo, à largura toda do
+ * cartão. Na coluna ao lado do ícone, os retângulos ficavam empurrados para a direita.
+ */
 @Composable
 private fun MetricCard(
     icon: ImageVector,
@@ -462,20 +491,34 @@ private fun MetricCard(
         border = BorderStroke(1.5.dp, BorderSubtle),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tone.bg),
-                contentAlignment = Alignment.Center,
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, contentDescription = null, tint = tone.fg, modifier = Modifier.size(20.dp))
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(tone.bg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = tone.fg, modifier = Modifier.size(20.dp))
+                }
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                content()
-            }
+            content()
         }
     }
 }
@@ -487,11 +530,13 @@ private fun NumberInput(
     placeholder: String,
     modifier: Modifier = Modifier,
     decimal: Boolean = false,
+    unit: String? = null,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         placeholder = { Text(placeholder) },
+        trailingIcon = unit?.let { { UnitLabel(it, Modifier.padding(end = 14.dp)) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
@@ -500,7 +545,7 @@ private fun NumberInput(
     )
 }
 
-/** Um campo numérico com a unidade à direita — `.hm-input-row` da web. */
+/** Um campo numérico com a unidade dentro, à direita: todos os campos têm a mesma largura. */
 @Composable
 private fun SingleInput(
     value: String,
@@ -509,20 +554,30 @@ private fun SingleInput(
     unit: String,
     decimal: Boolean = false,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        NumberInput(value, onChange, placeholder, Modifier.weight(1f), decimal)
-        UnitLabel(unit)
-    }
+    NumberInput(value, onChange, placeholder, Modifier.fillMaxWidth(), decimal, unit)
 }
 
 @Composable
-private fun UnitLabel(text: String) {
-    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun UnitLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, fontSize = 11.5.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Os botões de emoji de sono e humor — `.hm-rating-btn`. */
@@ -579,7 +634,7 @@ private fun StatusBadge(status: HealthStatus?) {
 
 @Composable
 private fun SaveButton(label: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         Button(onClick = onClick, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp)) {
             Icon(Icons.Filled.Save, contentDescription = null)
             Text("  $label")

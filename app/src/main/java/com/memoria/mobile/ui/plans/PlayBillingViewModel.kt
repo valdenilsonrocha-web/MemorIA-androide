@@ -9,7 +9,12 @@ import com.memoria.mobile.BuildConfig
 import com.memoria.mobile.data.ApiResult
 import com.memoria.mobile.data.MemoriaRepository
 import com.memoria.mobile.data.remote.User
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.security.MessageDigest
+import java.text.NumberFormat
+import java.util.Currency
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -17,7 +22,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class PlayPlan(val basePlanId: String, val offerToken: String, val price: String, val terms: String)
+/**
+ * [monthlyEquivalent] is the annual price divided by 12 (R$ 154,80 → "R$ 12,90"),
+ * computed from Play's own price so it follows any price change; null on the monthly plan.
+ */
+data class PlayPlan(
+    val basePlanId: String,
+    val offerToken: String,
+    val price: String,
+    val terms: String,
+    val monthlyEquivalent: String? = null,
+)
+
+/** Price in micros (Play's unit) divided by 12, formatted as currency the Brazilian way. */
+internal fun monthlyEquivalent(priceAmountMicros: Long, currencyCode: String): String? = runCatching {
+    val monthly = BigDecimal.valueOf(priceAmountMicros).divide(BigDecimal.valueOf(12_000_000L), 2, RoundingMode.HALF_UP)
+    NumberFormat.getCurrencyInstance(Locale("pt", "BR")).apply { currency = Currency.getInstance(currencyCode) }.format(monthly)
+}.getOrNull()
 data class PlayPlansState(
     val loading: Boolean = true, val working: Boolean = false, val backendReady: Boolean = false,
     val plans: List<PlayPlan> = emptyList(), val selected: String = BuildConfig.PLAY_ANNUAL_BASE_PLAN,
@@ -79,13 +100,15 @@ class PlayBillingViewModel(private val repo: MemoriaRepository, app: Application
                 val offer = details?.subscriptionOfferDetails?.firstOrNull { it.basePlanId == base && it.offerId == null } ?: return@mapNotNull null
                 val phase = offer.pricingPhases.pricingPhaseList.lastOrNull() ?: return@mapNotNull null
                 if (phase.billingPeriod != (if (base == BuildConfig.PLAY_ANNUAL_BASE_PLAN) "P1Y" else "P1M")) return@mapNotNull null
-                val cadence = if (base == BuildConfig.PLAY_ANNUAL_BASE_PLAN) "ano" else "mês"
+                val annual = base == BuildConfig.PLAY_ANNUAL_BASE_PLAN
+                val cadence = if (annual) "ano" else "mês"
                 PlayPlan(base, offer.offerToken, phase.formattedPrice + "/" + cadence,
-                    "Renovação automática. Condições e valor final apresentados pela Google Play.")
+                    "Renovação automática. Condições e valor final apresentados pela Google Play.",
+                    monthlyEquivalent = if (annual) monthlyEquivalent(phase.priceAmountMicros, phase.priceCurrencyCode) else null)
             }
             mutable.update { it.copy(loading = false, plans = plans,
                 selected = it.selected.takeIf { selected -> plans.any { p -> p.basePlanId == selected } } ?: plans.firstOrNull()?.basePlanId.orEmpty(),
-                error = if (plans.isEmpty()) "Planos indisponíveis. Verifique as assinaturas cadastradas no Play Console." else it.error) }
+                error = if (plans.isEmpty()) "Planos indisponíveis no momento. Tente novamente mais tarde." else it.error) }
         }
     }
 

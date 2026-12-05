@@ -86,6 +86,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -108,7 +109,7 @@ private val White = Color.White
 
 /**
  * A configuração inicial da web (`#onboardingOverlay` no index.html): cinco
- * passos — boas-vindas com a logomarca animada, nome, ano de nascimento, tipo de
+ * passos — boas-vindas com a logomarca animada, nome, data de nascimento, tipo de
  * alerta e som — com os pontos de progresso e os botões Voltar / Continuar.
  *
  * Aparece uma vez, depois do primeiro login neste aparelho, como na web aparece
@@ -168,12 +169,13 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     )
                     2 -> InputStep(
                         illustration = { BirthIllustration() },
-                        title = "Qual seu ano de nascimento?",
-                        subtitle = "Ajustamos os alertas de saúde para seu perfil de idade.",
-                        value = state.birthYear,
-                        onValue = vm::onBirthYear,
-                        placeholder = "Ex: 1978",
+                        title = "Qual sua data de nascimento?",
+                        subtitle = "O MemorIA está disponível para pessoas com 18 anos ou mais.",
+                        value = state.birthDate,
+                        onValue = vm::onBirthDate,
+                        placeholder = "DD/MM/AAAA",
                         keyboardType = KeyboardType.Number,
+                        visualTransformation = BirthDateMask,
                     )
                     3 -> AlertTypeStep(state.alertType, vm::onAlertType)
                     else -> SoundStep(state.sound, vm::onSound)
@@ -493,6 +495,7 @@ private fun InputStep(
     onValue: (String) -> Unit,
     placeholder: String,
     keyboardType: KeyboardType,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(
@@ -509,6 +512,7 @@ private fun InputStep(
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, color = White),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                visualTransformation = visualTransformation,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White,

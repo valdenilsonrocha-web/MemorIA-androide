@@ -89,57 +89,62 @@ internal fun MemoriaBottomBar(
     ) {
         // `border-top: 2px solid var(--border-light)` — #f3f4f6, not themed.
         Box(Modifier.fillMaxWidth().height(2.dp).background(BorderSubtle))
-        Row(Modifier.fillMaxWidth()) {
-            BOTTOM_TABS.forEach { tab ->
-                val selected = tab.route == selectedRoute
-                val pending = tab.route == Routes.HISTORY && pendingCount > 0
-                val description = if (pending) {
-                    "Atualizações com pendências ($pendingCount)"
-                } else {
-                    tab.description
-                }
-                val contentColor = when {
-                    pending -> PendingRed
-                    selected -> colors.primary
-                    else -> colors.onSurfaceVariant
-                }
-                val tint = when {
-                    pending -> PendingTopRed.copy(alpha = 0.14f)
-                    // `.nav-item.active { background-color: rgba(16, 185, 129, 0.08) }`
-                    selected -> ActiveTint
-                    else -> Color.Transparent
-                }
-                val topBar = when {
-                    pending -> PendingTopRed
-                    selected -> colors.primary
-                    else -> Color.Transparent
-                }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 88.dp)
-                        .background(tint)
-                        .selectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            onClick = { onSelect(tab) },
-                        )
-                        .semantics { contentDescription = description },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(topBar))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labelStyle = sharedLabelStyle(slotWidthPx = with(LocalDensity.current) {
+                (maxWidth / BOTTOM_TABS.size - 4.dp).roundToPx()
+            })
+            Row(Modifier.fillMaxWidth()) {
+                BOTTOM_TABS.forEach { tab ->
+                    val selected = tab.route == selectedRoute
+                    val pending = tab.route == Routes.HISTORY && pendingCount > 0
+                    val description = if (pending) {
+                        "Atualizações com pendências ($pendingCount)"
+                    } else {
+                        tab.description
+                    }
+                    val contentColor = when {
+                        pending -> PendingRed
+                        selected -> colors.primary
+                        else -> colors.onSurfaceVariant
+                    }
+                    val tint = when {
+                        pending -> PendingTopRed.copy(alpha = 0.14f)
+                        // `.nav-item.active { background-color: rgba(16, 185, 129, 0.08) }`
+                        selected -> ActiveTint
+                        else -> Color.Transparent
+                    }
+                    val topBar = when {
+                        pending -> PendingTopRed
+                        selected -> colors.primary
+                        else -> Color.Transparent
+                    }
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 14.dp),
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 88.dp)
+                            .background(tint)
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            )
+                            .semantics { contentDescription = description },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            tab.icon,
-                            contentDescription = null,
-                            tint = if (pending) PendingIconRed else contentColor,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        NavLabel(tab.label, contentColor)
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(topBar))
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                tab.icon,
+                                contentDescription = null,
+                                tint = if (pending) PendingIconRed else contentColor,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            NavLabel(tab.label, contentColor, labelStyle)
+                        }
                     }
                 }
             }
@@ -147,24 +152,34 @@ internal fun MemoriaBottomBar(
     }
 }
 
+private val NavLabelBase = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp)
+
 /**
- * The item's `<span>` at the web's 13px. On a 360dp phone each of the five slots
- * is ~70dp wide, narrower than "Medicamentos"/"Atualizações" at 13sp, so the
- * label keeps one line (no wrap, no clip into the neighbour): letter spacing is
- * tightened first and, only if that is not enough (or the user runs a large font
- * scale), the size is shrunk just enough to fit — the text itself never changes.
+ * One size for all five labels, the web's 13px when it fits. On a 360dp phone each slot is
+ * ~70dp wide, narrower than "Medicamentos" at 13sp, so the size that fits the WIDEST label
+ * is used by every tab: before, each label shrank on its own and the bar mixed big and
+ * small words. The text keeps one line and never changes.
  */
 @Composable
-private fun NavLabel(text: String, color: Color) {
+private fun sharedLabelStyle(slotWidthPx: Int): TextStyle {
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val base = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp)
-        val maxPx = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
-        val density = LocalDensity.current
-        val style = remember(text, maxPx, density) {
-            val width = measurer.measure(text, base, softWrap = false, maxLines = 1).size.width
-            if (width <= maxPx || width == 0) base else base.copy(fontSize = 13.sp * (maxPx.toFloat() / width * 0.97f))
+    val density = LocalDensity.current
+    return remember(slotWidthPx, density) {
+        val widest = BOTTOM_TABS.maxOf {
+            measurer.measure(it.label, NavLabelBase, softWrap = false, maxLines = 1).size.width
         }
+        if (widest <= slotWidthPx || widest == 0) {
+            NavLabelBase
+        } else {
+            NavLabelBase.copy(fontSize = NavLabelBase.fontSize * (slotWidthPx.toFloat() / widest * 0.97f))
+        }
+    }
+}
+
+/** The item's `<span>`, centred under the icon, in the bar's shared [style]. */
+@Composable
+private fun NavLabel(text: String, color: Color, style: TextStyle) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Text(
             text,
             color = color,

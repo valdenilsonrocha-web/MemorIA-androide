@@ -79,6 +79,19 @@ interface ApiService {
     @DELETE("prescriptions/{id}")
     suspend fun deletePrescription(@Path("id") id: String): Response<SimpleResponse>
 
+    // Prontuário: quem o paciente autorizou
+    @POST("prontuario/meu/codigo")
+    suspend fun newChartCode(@Body body: ChartCodeRequest): Response<Envelope<ChartCode>>
+
+    @PUT("prontuario/meu/dados")
+    suspend fun putChartData(@Body body: ChartDataRequest): Response<SimpleResponse>
+
+    @GET("prontuario/meu/acessos")
+    suspend fun chartAccess(): Response<Envelope<ChartAccess>>
+
+    @DELETE("prontuario/meu/acessos/{id}")
+    suspend fun revokeChartAccess(@Path("id") id: String): Response<SimpleResponse>
+
     // Estado das notificações deste telemóvel, para o painel admin
     @POST("notifications/device-report")
     suspend fun deviceReport(@Body body: DeviceReportRequest): Response<SimpleResponse>

@@ -15,15 +15,15 @@ Já está feito (não mexer):
 
 **Nome do app** (29/30):
 ```
-MemorIA: Lembrete de Remédios
+MemórIA — Cuidado Inteligente
 ```
 
-**Descrição curta** (71/80):
+**Descrição curta** (60/80):
 ```
-Alarme na hora do remédio, histórico de doses e avisos para cuidadores.
+Cuidado e monitoramento familiar para quem você ama, com IA.
 ```
 
-**Descrição completa**: copiar o texto do ficheiro `descricao-completa.txt` desta pasta.
+**Descrição completa** (3.824/4.000): copiar o texto do ficheiro `descricao-completa.txt` desta pasta.
 
 **Imagens** (desta pasta `D:\DEV\MemorIA-Mobile\play-store`):
 - Ícone do app: `icone-512x512.png`

@@ -192,6 +192,7 @@ class HealthViewModel(private val repo: MemoriaRepository) : ViewModel() {
                 mood = null, moodNote = "", activityType = "", activityDuration = "",
                 message = "Dados de bem-estar salvos!",
             ) }
+            repo.syncChartDataIfSharing()
         }
     }
 
@@ -231,6 +232,7 @@ class HealthViewModel(private val repo: MemoriaRepository) : ViewModel() {
                 careLevel = null,
                 message = "Dados de segurança salvos!",
             ) }
+            repo.syncChartDataIfSharing()
         }
     }
 
