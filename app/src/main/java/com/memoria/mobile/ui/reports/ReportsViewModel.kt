@@ -2,7 +2,7 @@ package com.memoria.mobile.ui.reports
 
 import kotlinx.coroutines.flow.update
 
-import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -75,8 +75,43 @@ data class ReportsUiState(
      * keeps this state comparable without a hand-written equals for a ByteArray.
      */
     val exporting: Boolean = false,
+    /** Saúde, bem-estar e contatos que só existem no celular: entram no PDF. */
+    val local: ReportLocalData = ReportLocalData(),
+    /** O último e-mail para onde o relatório foi enviado. */
+    val lastEmail: String = "",
+    val preparingPdf: Boolean = false,
+    /** PDF pronto para o app de e-mail; a tela abre o envio e devolve com [ReportsViewModel.consumeEmail]. */
+    val emailReady: ReportEmail? = null,
 ) {
     val isPremium: Boolean get() = user?.isPremium == true
+
+    /**
+     * Os e-mails cadastrados no app, sem repetir: o último usado, o do relatório
+     * automático (Configurações), os contatos de emergência e da rede de cuidado
+     * que têm e-mail, e o do próprio usuário.
+     */
+    val emailOptions: List<EmailOption>
+        get() {
+            val options = mutableListOf<EmailOption>()
+            if (lastEmail.isNotBlank()) options += EmailOption("Último usado", lastEmail)
+            user?.reportSettings?.takeIf { it.contactEmail.isNotBlank() }?.let { rs ->
+                val who = if (rs.contactType == "doctor") "médico" else "cuidador"
+                options += EmailOption("Relatório automático ($who)", rs.contactEmail)
+            }
+            local.emergencyContacts.filter { it.email.isNotBlank() }.forEach { c ->
+                options += EmailOption(listOf(c.name, c.relation).filter { it.isNotBlank() }.joinToString(" — "), c.email)
+            }
+            local.careContacts.forEach { c ->
+                EMAIL_IN_TEXT.find(c.info)?.value?.let { email ->
+                    options += EmailOption(
+                        listOf(c.name, com.memoria.mobile.ui.doctors.careContactTypeLabel(c.type)).filter { it.isNotBlank() }.joinToString(" — "),
+                        email,
+                    )
+                }
+            }
+            user?.email?.takeIf { it.isNotBlank() }?.let { options += EmailOption("Meu e-mail", it) }
+            return options.filter { isEmail(it.email) }.distinctBy { it.email.trim().lowercase() }
+        }
 
     // ---- Adesão Geral (`loadAdherenceStats`) ----
 
@@ -251,6 +286,16 @@ data class ReportsUiState(
     }
 }
 
+/** Um destinatário possível do relatório. */
+data class EmailOption(val label: String, val email: String)
+
+/** O PDF gerado e o que vai no e-mail. */
+data class ReportEmail(val file: java.io.File, val recipient: String, val subject: String, val body: String)
+
+private val EMAIL_IN_TEXT = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+
+fun isEmail(value: String): Boolean = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(value.trim())
+
 /** O instante de um registo — o `timestamp` do histórico da web. */
 fun entryInstant(entry: HistoryEntry): Instant? =
     instantOf(entry.takenAt) ?: instantOf(entry.createdAt) ?: instantOf(entry.scheduledFor)
@@ -280,6 +325,19 @@ class ReportsViewModel(private val repo: MemoriaRepository) : ViewModel() {
             val user = (repo.me() as? ApiResult.Ok)?.value
             val vitalSigns = repo.local.vitalSigns()
             val looks = repo.local.medicationLooks().associateBy { it.medicationId }
+            val local = ReportLocalData(
+                extras = repo.local.medicationExtras().associateBy { it.medicationId },
+                wellbeing = repo.local.wellbeing(),
+                safety = repo.local.safety(),
+                careContacts = repo.local.careContacts(),
+                consultations = repo.local.consultations(),
+                emergencyContacts = repo.local.emergencyContacts(),
+                age = repo.local.uiSetting(KEY_PROFILE_AGE),
+                weight = repo.local.profileWeight(),
+                height = repo.local.profileHeight(),
+                gender = repo.local.profileGender(),
+            )
+            val lastEmail = repo.local.uiSetting(KEY_LAST_EMAIL).orEmpty()
 
             when (historyResult) {
                 is ApiResult.Ok -> _state.update { it.copy(
@@ -289,6 +347,8 @@ class ReportsViewModel(private val repo: MemoriaRepository) : ViewModel() {
                     medications = medications,
                     vitalSigns = vitalSigns,
                     looks = looks,
+                    local = local,
+                    lastEmail = lastEmail,
                 ) }
                 is ApiResult.Err -> _state.update { it.copy(
                     loading = false,
@@ -296,6 +356,8 @@ class ReportsViewModel(private val repo: MemoriaRepository) : ViewModel() {
                     medications = medications,
                     vitalSigns = vitalSigns,
                     looks = looks,
+                    local = local,
+                    lastEmail = lastEmail,
                     error = historyResult.message,
                 ) }
             }
@@ -324,22 +386,84 @@ class ReportsViewModel(private val repo: MemoriaRepository) : ViewModel() {
      */
     fun requestExport() { _state.update { it.copy(exporting = true) } }
 
-    /** Writes the report to the destination the user picked in the file picker. */
-    fun writeExportTo(destination: Uri, resolver: ContentResolver) {
-        val bytes = exportText().toByteArray()
+    /** Grava o relatório em PDF no lugar que o usuário escolheu. */
+    fun writeExportTo(context: Context, destination: Uri) {
+        val app = context.applicationContext
+        val s = _state.value
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    resolver.openOutputStream(destination)?.use { it.write(bytes) }
+                    app.contentResolver.openOutputStream(destination)?.use { ReportPdf.write(app, s, s.local, it) }
                         ?: error("sem acesso de escrita")
                 }.isSuccess
             }
             _state.update { it.copy(
                 exporting = false,
-                message = if (ok) "✅ Relatório exportado!" else null,
+                message = if (ok) "✅ Relatório salvo em PDF!" else null,
                 error = if (ok) null else "Não foi possível gravar o arquivo escolhido.",
             ) }
         }
+    }
+
+    fun exportFileName(): String = ReportPdf.fileName(_state.value)
+
+    /**
+     * Gera o PDF e o entrega à tela, que abre o app de e-mail do celular com ele
+     * anexado. Os dados de saúde não passam pelo servidor.
+     */
+    fun emailReport(context: Context, recipient: String) {
+        val email = recipient.trim()
+        if (!isEmail(email)) {
+            _state.update { it.copy(error = "E-mail inválido. Confira o endereço (ex.: nome@gmail.com).") }
+            return
+        }
+        if (_state.value.preparingPdf) return
+        val app = context.applicationContext
+        _state.update { it.copy(preparingPdf = true, error = null) }
+        viewModelScope.launch {
+            repo.local.setUiSetting(KEY_LAST_EMAIL, email)
+            val s = _state.value
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(app.cacheDir, "reports").apply {
+                        mkdirs()
+                        listFiles()?.forEach { it.delete() }
+                    }
+                    java.io.File(dir, ReportPdf.fileName(s)).also { ReportPdf.write(app, s, s.local, it) }
+                }
+            }
+            result.fold(
+                onSuccess = { file ->
+                    _state.update { it.copy(
+                        preparingPdf = false,
+                        lastEmail = email,
+                        emailReady = ReportEmail(file, email, emailSubject(s), emailBody(s)),
+                    ) }
+                },
+                onFailure = {
+                    _state.update { it.copy(preparingPdf = false, error = "Não foi possível gerar o PDF do relatório.") }
+                },
+            )
+        }
+    }
+
+    fun consumeEmail() { _state.update { it.copy(emailReady = null) } }
+
+    private fun emailSubject(s: ReportsUiState): String {
+        val name = s.user?.name?.trim().orEmpty()
+        return "Relatório MemorIA" + (if (name.isNotEmpty()) " — $name" else "") + " — ${LocalDate.now().format(DATE_BR)}"
+    }
+
+    private fun emailBody(s: ReportsUiState): String {
+        val name = s.user?.name?.trim()?.ifEmpty { null } ?: "o paciente"
+        val active = s.medications.count { it.active }
+        return "Olá!\n\n" +
+            "Segue em anexo (PDF) o relatório de saúde e medicamentos de $name, gerado pelo app MemorIA " +
+            "em ${ZonedDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm"))}.\n\n" +
+            "Resumo: adesão geral de ${s.overallRate}% (${s.taken} de ${s.history.size} doses registradas foram tomadas), " +
+            "$active medicamento(s) em uso.\n\n" +
+            "O relatório traz os medicamentos, a adesão, os sinais vitais, o bem-estar e as atividades físicas.\n\n" +
+            "Enviado pelo app MemorIA."
     }
 
     fun discardExport() { _state.update { it.copy(exporting = false) } }
@@ -406,5 +530,8 @@ class ReportsViewModel(private val repo: MemoriaRepository) : ViewModel() {
 
     private companion object {
         val DATE_BR: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+        /** A mesma chave do Perfil (`ProfileViewModel.KEY_AGE`). */
+        const val KEY_PROFILE_AGE = "profile_age"
+        const val KEY_LAST_EMAIL = "report_last_email"
     }
 }

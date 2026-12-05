@@ -17,6 +17,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.platform.LocalContext
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.memoria.mobile.util.BrazilianPhone
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -52,6 +61,8 @@ import java.util.Locale
 fun ReplenishmentScreen(onBack: () -> Unit) {
     val vm = repoViewModel { ReplenishmentViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) { vm.load() }
 
@@ -100,7 +111,12 @@ fun ReplenishmentScreen(onBack: () -> Unit) {
                     }
                 }
                 items(state.items, key = { it.medication.id ?: it.medication.name }) { item ->
-                    ReplenishmentCard(item)
+                    ReplenishmentCard(
+                        item,
+                        onAskPharmacy = {
+                            sendToPharmacy(context, item, pharmacyMessage(item, state.patientName, state.patientPhone))
+                        },
+                    )
                 }
             }
         }
@@ -118,7 +134,7 @@ private fun urgencyColors(urgency: Urgency): UrgencyColors = when (urgency) {
 }
 
 @Composable
-private fun ReplenishmentCard(item: ReplenishmentItem) {
+private fun ReplenishmentCard(item: ReplenishmentItem, onAskPharmacy: () -> Unit) {
     val colors = urgencyColors(item.urgency)
     Card(
         Modifier.fillMaxWidth().alpha(if (item.urgency == Urgency.NONE) 0.92f else 1f),
@@ -174,8 +190,62 @@ private fun ReplenishmentCard(item: ReplenishmentItem) {
                 GridItem("Fim do estoque", formatDateBr(item.stockEndDate))
                 GridItem("Data sugerida de compra", item.purchaseText)
             }
+            if (item.canAskPharmacy) PharmacyRequest(item, onAskPharmacy)
         }
     }
+}
+
+/** Botão que manda à farmácia o aviso de que o remédio está acabando. */
+@Composable
+private fun PharmacyRequest(item: ReplenishmentItem, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Button(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D), contentColor = Color.White),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+            Text("  Pedir reposição à farmácia", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        val phone = item.pharmacyPhone
+        val name = item.pharmacyName.ifBlank { "farmácia" }
+        Text(
+            when {
+                BrazilianPhone.isValid(phone) -> "Vai pelo WhatsApp para $name · ${BrazilianPhone.format(phone)}."
+                phone.isNotBlank() -> "O WhatsApp da farmácia está errado (${phone}): corrija no cadastro do " +
+                    "medicamento. Por enquanto, escolha o contato no WhatsApp."
+                else -> "Sem WhatsApp da farmácia neste medicamento: você escolhe o contato no WhatsApp. " +
+                    "Para ir direto, cadastre o WhatsApp da farmácia no medicamento."
+            },
+            fontSize = 13.sp,
+            color = if (phone.isNotBlank() && !BrazilianPhone.isValid(phone)) Color(0xFFB91C1C) else Color(0xFF4B5563),
+        )
+    }
+}
+
+/**
+ * Com o WhatsApp da farmácia cadastrado, abre a conversa com ela e a mensagem
+ * pronta; sem ele, abre o WhatsApp para escolher o contato (ou outro app).
+ */
+private fun sendToPharmacy(context: Context, item: ReplenishmentItem, message: String) {
+    if (BrazilianPhone.isValid(item.pharmacyPhone)) {
+        val text = Uri.encode(message)
+        val direct = Intent(Intent.ACTION_VIEW, Uri.parse("${BrazilianPhone.waMeUrl(item.pharmacyPhone)}?text=$text"))
+        if (runCatching { context.startActivity(direct) }.isSuccess) return
+    }
+    val share = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+        try {
+            context.startActivity(Intent(share).setPackage(pkg))
+            return
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+    runCatching { context.startActivity(Intent.createChooser(share, "Enviar pedido à farmácia")) }
 }
 
 /** `.replenishment-item`: grey box, small label over a bold value. */

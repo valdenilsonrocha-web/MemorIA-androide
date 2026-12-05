@@ -1,6 +1,24 @@
 package com.memoria.mobile.ui.reports
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -133,17 +151,42 @@ fun ReportsScreen(onBack: () -> Unit, onOpenPlans: () -> Unit) {
     // Storage Access Framework: the user picks the destination, so the app needs
     // no storage permission and the file lands somewhere they can find again.
     val saveExport = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain"),
+        ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
-        if (uri != null) vm.writeExportTo(uri, context.contentResolver) else vm.discardExport()
+        if (uri != null) vm.writeExportTo(context, uri) else vm.discardExport()
     }
+    var emailDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.load() }
     LaunchedEffect(state.exporting) {
-        if (state.exporting) saveExport.launch("memoria-relatorio-${LocalDate.now()}.txt")
+        if (state.exporting) saveExport.launch(vm.exportFileName())
     }
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
+    }
+    LaunchedEffect(state.error) {
+        // Com a página carregada o erro (PDF, e-mail) aparece embaixo, sem trocar a tela.
+        if (state.error != null && state.history.isNotEmpty()) {
+            snackbar.showSnackbar(state.error!!)
+            vm.clearError()
+        }
+    }
+    LaunchedEffect(state.emailReady) {
+        state.emailReady?.let { email ->
+            vm.consumeEmail()
+            if (!openEmailApp(context, email)) snackbar.showSnackbar("Nenhum app de e-mail encontrado no celular.")
+        }
+    }
+
+    if (emailDialog) {
+        EmailReportDialog(
+            options = state.emailOptions,
+            onDismiss = { emailDialog = false },
+            onSend = { email ->
+                if (isEmail(email)) emailDialog = false
+                vm.emailReport(context, email)
+            },
+        )
     }
 
     Scaffold(
@@ -217,17 +260,47 @@ fun ReportsScreen(onBack: () -> Unit, onOpenPlans: () -> Unit) {
                 // `.report-actions` no telemóvel: um por linha, largura total. Com
                 // Premium o `textContent` da web apaga o ícone — só fica o texto.
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        "O relatório em PDF tem cabeçalho com o logo do app e traz os medicamentos, a adesão, " +
+                            "os sinais vitais, o bem-estar e as atividades físicas.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Button(
+                        onClick = { emailDialog = true },
+                        enabled = state.isPremium && !state.preparingPdf,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        when {
+                            state.preparingPdf -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Text("  Gerando o PDF...")
+                            }
+                            state.isPremium -> {
+                                Icon(Icons.Filled.Email, contentDescription = null)
+                                Text("  Enviar relatório por e-mail")
+                            }
+                            else -> {
+                                PremiumIcon(size = 20.dp)
+                                Text(" Enviar por e-mail - Premium", textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                    OutlinedButton(
                         onClick = vm::requestExport,
                         enabled = state.isPremium && !state.exporting,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        // O arquivo é texto (.txt), não PDF: o rótulo da web ("Exportar PDF") não vale aqui.
                         if (state.isPremium) {
-                            Text("Exportar relatório")
+                            Icon(Icons.Filled.PictureAsPdf, contentDescription = null)
+                            Text("  Salvar relatório em PDF")
                         } else {
                             PremiumIcon(size = 20.dp)
-                            Text(" Exportar relatório - Premium", textAlign = TextAlign.Center)
+                            Text(" Salvar em PDF - Premium", textAlign = TextAlign.Center)
                         }
                     }
                     OutlinedButton(
@@ -254,6 +327,112 @@ fun ReportsScreen(onBack: () -> Unit, onOpenPlans: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Para quem enviar: os e-mails cadastrados no app ou outro digitado na hora.
+ */
+@Composable
+private fun EmailReportDialog(options: List<EmailOption>, onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    var selected by rememberSaveable { mutableStateOf(options.firstOrNull()?.email ?: OTHER_EMAIL) }
+    var other by rememberSaveable { mutableStateOf("") }
+    val target = if (selected == OTHER_EMAIL) other.trim() else selected
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.Email, contentDescription = null) },
+        title = { Text("Enviar relatório por e-mail") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "O PDF é montado no celular e vai anexado pelo seu app de e-mail. Escolha para quem enviar:",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                options.forEach { option ->
+                    EmailChoice(
+                        title = option.label,
+                        subtitle = option.email,
+                        selected = selected == option.email,
+                        onClick = { selected = option.email },
+                    )
+                }
+                EmailChoice(
+                    title = "Outro e-mail",
+                    subtitle = null,
+                    selected = selected == OTHER_EMAIL,
+                    onClick = { selected = OTHER_EMAIL },
+                )
+                if (selected == OTHER_EMAIL) {
+                    OutlinedTextField(
+                        value = other,
+                        onValueChange = { other = it },
+                        label = { Text("E-mail (ex.: medico@gmail.com)") },
+                        singleLine = true,
+                        isError = other.isNotBlank() && !isEmail(other),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSend(target) }, enabled = isEmail(target)) { Text("Enviar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun EmailChoice(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private const val OTHER_EMAIL = "__outro__"
+
+/**
+ * Abre o app de e-mail com o PDF anexado e o destinatário preenchido. O seletor
+ * `mailto:` deixa só apps de e-mail na lista; sem nenhum, cai no "Compartilhar".
+ */
+private fun openEmailApp(context: Context, email: ReportEmail): Boolean {
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", email.file)
+    }.getOrNull() ?: return false
+    fun base() = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(email.recipient))
+        putExtra(Intent.EXTRA_SUBJECT, email.subject)
+        putExtra(Intent.EXTRA_TEXT, email.body)
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newRawUri(email.file.name, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val onlyEmail = base().apply { selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) }
+    try {
+        context.startActivity(onlyEmail)
+        return true
+    } catch (_: ActivityNotFoundException) {
+    } catch (_: SecurityException) {
+    }
+    return runCatching {
+        context.startActivity(Intent.createChooser(base(), "Enviar relatório").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }.isSuccess
 }
 
 /** `.report-card`: título com ícone e o conteúdo por baixo. */

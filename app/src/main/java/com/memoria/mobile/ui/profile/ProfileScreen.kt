@@ -376,10 +376,18 @@ private fun ContactRow(
             ) {
                 Text(contact.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "${relationLabel(contact.relation)} - ${contact.phone}",
+                    "${relationLabel(contact.relation)} - ${com.memoria.mobile.util.BrazilianPhone.format(contact.phone)}",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                com.memoria.mobile.util.BrazilianPhone.error(contact.phone, "Número")?.let { problem ->
+                    Text(
+                        "⚠ $problem O aviso por WhatsApp não chega: toque aqui e corrija.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 if (contact.email.isNotBlank()) {
                     Text(
                         contact.email,
