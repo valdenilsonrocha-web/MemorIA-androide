@@ -422,7 +422,7 @@ private class ReportContent(
         p.keyValues(
             listOf(
                 "Nome" to u?.name.orEmpty(),
-                "Idade" to local.age?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it anos" }.orEmpty(),
+                "Nascimento" to birthText(u?.birthDate),
                 "Sexo" to sexLabel(currentSex()),
                 "Telefone" to u?.phone?.let { BrazilianPhone.format(it) }.orEmpty(),
                 "E-mail" to u?.email.orEmpty(),
@@ -930,6 +930,13 @@ private class ReportContent(
 
     private fun currentSex(): String =
         latestSafety()?.sex?.takeIf { it.isNotBlank() && it != "auto" } ?: local.gender.orEmpty()
+
+    /** "21/03/1950 (76 anos)"; sem a data, a idade que o perfil guardava. */
+    private fun birthText(iso: String?): String {
+        val date = iso?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (date != null) return "${date.format(DATE)} (${ChronoUnit.YEARS.between(date, today)} anos)"
+        return local.age?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it anos" }.orEmpty()
+    }
 
     private fun sexLabel(sex: String): String = when (sex) {
         "female" -> "Feminino"

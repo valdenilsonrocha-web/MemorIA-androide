@@ -613,7 +613,7 @@ private fun BirthIllustration() {
             drawCircle(White.copy(alpha = 0.85f), 8 * u, Offset(146 * u, 128 * u))
         }
         Text(
-            "Seu ano",
+            "Nascimento",
             color = White.copy(alpha = 0.95f),
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,

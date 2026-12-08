@@ -29,8 +29,10 @@ data class ProfileUiState(
     val message: String? = null,
     val user: User? = null,
     val name: String = "",
-    /** Web `profileAge` — kept on the phone only, as the web keeps it in localStorage. */
-    val age: String = "",
+    /** Os 8 dígitos do campo "Data de nascimento" (DD/MM/AAAA); a data fica na conta. */
+    val birthDate: String = "",
+    /** A idade que o perfil guardava antes, só para mostrar a quem ainda não tem a data. */
+    val legacyAge: String = "",
     val email: String = "",
     val phone: String = "",
     val city: String = "",
@@ -91,7 +93,8 @@ class ProfileViewModel(
                         loading = false,
                         user = user,
                         name = user.name,
-                        age = age,
+                        birthDate = RegistrationValidation.isoToBirthDigits(user.birthDate),
+                        legacyAge = age,
                         email = user.email,
                         phone = user.phone,
                         city = user.city,
@@ -104,7 +107,7 @@ class ProfileViewModel(
                 is ApiResult.Err -> _state.update { it.copy(
                     loading = false,
                     error = r.message,
-                    age = age,
+                    legacyAge = age,
                     photoPath = photo,
                     gender = gender,
                     contacts = stored,
@@ -114,7 +117,7 @@ class ProfileViewModel(
     }
 
     fun onName(v: String) { _state.update { it.copy(name = v) } }
-    fun onAge(v: String) { _state.update { it.copy(age = v.filter { it.isDigit() }.take(3)) } }
+    fun onBirthDate(v: String) { _state.update { it.copy(birthDate = v.filter { it.isDigit() }.take(8)) } }
     fun onEmail(v: String) { _state.update { it.copy(email = v) } }
     fun onPhone(v: String) { _state.update { it.copy(phone = v) } }
 
@@ -125,15 +128,20 @@ class ProfileViewModel(
      */
     fun saveProfile() {
         val s = _state.value
-        RegistrationValidation.profileAgeError(s.age)?.let { message ->
-            _state.update { it.copy(error = message) }
-            return
+        // Data completa (dia, mês e ano), como no cadastro; em branco = não mexe na da conta.
+        val birthIso = if (s.birthDate.isBlank()) null else RegistrationValidation.birthDigitsToIso(s.birthDate)
+        if (s.birthDate.isNotBlank()) {
+            RegistrationValidation.birthDateError(birthIso)?.let { message ->
+                _state.update { it.copy(error = "❌ $message") }
+                return
+            }
         }
         _state.value = s.copy(saving = true)
         viewModelScope.launch {
-            repo.local.setUiSetting(KEY_AGE, s.age.trim().ifBlank { null })
+            RegistrationValidation.ageFromIso(birthIso)?.let { repo.local.setUiSetting(KEY_AGE, it.toString()) }
             val request = ProfileUpdateRequest(
                 name = s.name.trim().ifBlank { null },
+                birthDate = birthIso,
                 email = s.email.trim().ifBlank { null },
                 phone = s.phone.trim().ifBlank { null },
                 city = s.city.trim().ifBlank { null },

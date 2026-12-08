@@ -70,6 +70,8 @@ data class User(
     val email: String = "",
     val phone: String = "",
     val cpfMasked: String = "",
+    /** `yyyy-MM-dd`, do cadastro; null numa conta antiga sem a data. */
+    val birthDate: String? = null,
     val city: String = "",
     val state: String = "",
     val healthUnit: String = "",
@@ -130,6 +132,8 @@ data class Caregiver(
 @JsonClass(generateAdapter = true)
 data class ProfileUpdateRequest(
     val name: String? = null,
+    /** `yyyy-MM-dd`; o servidor confere a data completa e os 18 anos. */
+    val birthDate: String? = null,
     val email: String? = null,
     val phone: String? = null,
     val city: String? = null,

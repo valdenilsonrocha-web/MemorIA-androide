@@ -28,6 +28,21 @@ object RegistrationValidation {
         return "${digits.substring(4, 8)}-${digits.substring(2, 4)}-${digits.substring(0, 2)}"
     }
 
+    /** "1950-03-21" → "21031950", os dígitos do campo DD/MM/AAAA; "" quando não é data. */
+    fun isoToBirthDigits(iso: String?): String {
+        val d = iso?.take(10) ?: return ""
+        if (!ISO_DATE.matches(d)) return ""
+        return d.substring(8, 10) + d.substring(5, 7) + d.substring(0, 4)
+    }
+
+    /** Idade em anos completos numa data de nascimento válida, ou null. */
+    fun ageFromIso(iso: String?, today: LocalDate = brazilToday()): Int? {
+        val d = iso?.take(10)?.takeIf { ISO_DATE.matches(it) } ?: return null
+        val date = runCatching { LocalDate.parse(d) }.getOrNull() ?: return null
+        if (date.isAfter(today)) return null
+        return Period.between(date, today).years
+    }
+
     /** `birthDateError`: complete, real, not in the future, from 1900 on, and 18 full years. */
     fun birthDateError(iso: String?, today: LocalDate = brazilToday()): String? {
         if (iso == null || !ISO_DATE.matches(iso)) return "Informe a data de nascimento completa."

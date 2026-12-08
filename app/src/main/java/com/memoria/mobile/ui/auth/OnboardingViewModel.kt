@@ -84,6 +84,7 @@ class OnboardingViewModel(
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
 
     private var accountName: String = ""
+    private var accountBirthDate: String? = null
 
     init {
         viewModelScope.launch {
@@ -93,6 +94,11 @@ class OnboardingViewModel(
             _state.update { it.copy(sound = sound) }
             val user = (repo.me() as? ApiResult.Ok)?.value
             accountName = user?.name.orEmpty().trim()
+            accountBirthDate = user?.birthDate?.take(10)
+            if (_state.value.birthDate.isBlank()) {
+                val digits = RegistrationValidation.isoToBirthDigits(accountBirthDate)
+                if (digits.isNotEmpty()) _state.update { it.copy(birthDate = digits) }
+            }
             if (_state.value.name.isBlank() && accountName.isNotBlank()) {
                 _state.update { it.copy(name = accountName) }
             }
@@ -148,10 +154,12 @@ class OnboardingViewModel(
                 repo.setReminderSound(s.sound.webId)
                 scheduler.reschedule()
             }
-            val name = s.name.trim()
-            if (name.isNotBlank() && name != accountName) {
-                // Best effort: offline, the name simply stays as it was on the account.
-                runCatching { repo.updateProfile(ProfileUpdateRequest(name = name)) }
+            val name = s.name.trim().takeIf { it.isNotBlank() && it != accountName }
+            // A data completa vai para a conta (antes só o ano ficava no celular).
+            val birthIso = RegistrationValidation.birthDigitsToIso(s.birthDate)?.takeIf { it != accountBirthDate }
+            if (name != null || birthIso != null) {
+                // Best effort: offline, the account simply stays as it was.
+                runCatching { repo.updateProfile(ProfileUpdateRequest(name = name, birthDate = birthIso)) }
             }
             _state.update { it.copy(
                 saving = false,

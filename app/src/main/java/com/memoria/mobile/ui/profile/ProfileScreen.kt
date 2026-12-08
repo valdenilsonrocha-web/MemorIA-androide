@@ -185,12 +185,25 @@ fun ProfileScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
-                        value = state.age,
-                        onValueChange = vm::onAge,
-                        label = { Text("Idade") },
-                        placeholder = { Text("Sua idade") },
+                        value = state.birthDate,
+                        onValueChange = vm::onBirthDate,
+                        label = { Text("Data de nascimento") },
+                        placeholder = { Text("DD/MM/AAAA") },
                         singleLine = true,
+                        visualTransformation = com.memoria.mobile.ui.auth.BirthDateMask,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        supportingText = {
+                            val iso = com.memoria.mobile.ui.auth.RegistrationValidation.birthDigitsToIso(state.birthDate)
+                            val age = com.memoria.mobile.ui.auth.RegistrationValidation.ageFromIso(iso)
+                            Text(
+                                when {
+                                    age != null -> "$age anos"
+                                    state.birthDate.isEmpty() && state.legacyAge.isNotBlank() ->
+                                        "Idade informada antes: ${state.legacyAge} anos. Informe a data completa."
+                                    else -> "Dia, mês e ano (ex.: 21/03/1950)."
+                                },
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(

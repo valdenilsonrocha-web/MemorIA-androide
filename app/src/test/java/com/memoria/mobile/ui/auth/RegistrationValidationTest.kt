@@ -40,4 +40,22 @@ class RegistrationValidationTest {
         assertEquals(refused, RegistrationValidation.profileAgeError("0"))
         assertEquals(refused, RegistrationValidation.profileAgeError("151"))
     }
+
+    @Test
+    fun birthDateRoundTripsBetweenAccountAndField() {
+        assertEquals("21031950", RegistrationValidation.isoToBirthDigits("1950-03-21"))
+        assertEquals("21031950", RegistrationValidation.isoToBirthDigits("1950-03-21T00:00:00.000Z"))
+        assertEquals("", RegistrationValidation.isoToBirthDigits(null))
+        assertEquals("", RegistrationValidation.isoToBirthDigits("1950"))
+        assertEquals("1950-03-21", RegistrationValidation.birthDigitsToIso("21031950"))
+    }
+
+    @Test
+    fun ageCountsOnlyFullYears() {
+        val today = LocalDate.of(2026, 12, 8)
+        assertEquals(76, RegistrationValidation.ageFromIso("1950-03-21", today))
+        assertEquals(75, RegistrationValidation.ageFromIso("1950-12-09", today))
+        assertNull(RegistrationValidation.ageFromIso("2030-01-01", today))
+        assertNull(RegistrationValidation.ageFromIso("", today))
+    }
 }
