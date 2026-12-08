@@ -17,6 +17,15 @@ object RegistrationValidation {
     const val MIN_AGE = 18
 
     /** `brazilToday`: the calendar date in Brasília, whatever the phone's time zone. */
+    /** A mesma regra de `isValidRegistrationEmail` do servidor, em versão curta. */
+    private val EMAIL = Regex("^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$")
+
+    fun isEmail(value: String): Boolean {
+        val email = value.trim()
+        return email.length <= 254 && EMAIL.matches(email) && !email.contains("..") &&
+            !email.startsWith(".") && !email.substringBefore("@").endsWith(".")
+    }
+
     fun brazilToday(): LocalDate = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
 
     /**

@@ -88,7 +88,8 @@ class ShellViewModel(private val repo: MemoriaRepository) : ViewModel() {
  * from the first login (`getUserTrialInfo`): no card, nothing charged when it ends.
  */
 private fun trialHoursLeft(user: com.memoria.mobile.data.remote.User): Int? {
-    if (!user.isTrialActive) return null
+    // Com tudo liberado não existe fim de teste para avisar.
+    if (com.memoria.mobile.ui.common.PlanLimits.FREE_HAS_ALL_FEATURES || !user.isTrialActive) return null
     val ends = user.trialEndsAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
         ?: return null
     val remainingMs = ends.toEpochMilli() - System.currentTimeMillis()

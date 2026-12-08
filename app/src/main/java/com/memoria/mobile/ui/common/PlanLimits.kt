@@ -13,10 +13,11 @@ import com.memoria.mobile.data.remote.User
 object PlanLimits {
 
     /**
-     * Interruptor de emergência: `true` dá a toda conta gratuita os recursos do Premium.
-     * Desligado desde 28/10/2026, como no servidor e no site.
+     * `true` dá a toda conta os recursos do Premium e esconde os planos.
+     * LIGADO em produção desde 08/12/2026: tudo liberado para todos, como no servidor
+     * (`MEMORIA_TUDO_LIBERADO=true`) e no site.
      */
-    const val FREE_HAS_ALL_FEATURES = false
+    const val FREE_HAS_ALL_FEATURES = true
 
     /** A regra de medicamentos do plano gratuito, para os textos do app. */
     const val FREE_MEDICATION_RULE = "1 medicamento com vários horários ou 2 medicamentos com 1 horário cada"

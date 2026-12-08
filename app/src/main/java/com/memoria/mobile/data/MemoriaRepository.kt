@@ -34,6 +34,7 @@ import com.memoria.mobile.data.remote.Prescription
 import com.memoria.mobile.data.remote.PrescriptionRequest
 import com.memoria.mobile.data.remote.ProfileUpdateRequest
 import com.memoria.mobile.data.remote.RegisterRequest
+import com.memoria.mobile.data.remote.RegistrationVerificationRequest
 import com.memoria.mobile.data.remote.ExpiryPlan
 import com.memoria.mobile.data.remote.SessionRefresh
 import com.memoria.mobile.data.remote.SessionState
@@ -306,6 +307,8 @@ class MemoriaRepository(
         susCard: String? = null,
         gender: String? = null,
         birthDate: String? = null,
+        verificationId: String? = null,
+        phoneCode: String? = null,
     ): ApiResult<User> {
         val result = authCall {
             api().register(
@@ -319,6 +322,8 @@ class MemoriaRepository(
                     susCard = susCard?.let { digitsOnly(it) }?.ifBlank { null },
                     gender = gender?.ifBlank { null } ?: "not_informed",
                     birthDate = birthDate,
+                    verificationId = verificationId,
+                    phoneCode = phoneCode,
                 )
             )
         }
@@ -327,6 +332,30 @@ class MemoriaRepository(
             credentials.save(cpf, password, name = name.trim())
         }
         return result.alsoReschedule()
+    }
+
+    /**
+     * Primeiro passo do cadastro: o servidor confere CPF, e-mail, telefone e
+     * nascimento e manda um código de 6 números para o WhatsApp do telefone.
+     * Devolve o `id` da confirmação, que vai junto com o código no [register].
+     */
+    suspend fun requestRegistrationCode(
+        cpf: String,
+        email: String,
+        phone: String,
+        birthDate: String,
+        lgpdConsent: Boolean,
+    ): ApiResult<String> = call {
+        val r = api().registerVerification(
+            RegistrationVerificationRequest(
+                cpf = digitsOnly(cpf),
+                email = email.trim(),
+                phone = digitsOnly(phone),
+                birthDate = birthDate,
+                lgpdConsent = lgpdConsent,
+            )
+        )
+        envelopeValue(r) { it.id?.takeIf { id -> id.isNotBlank() } }
     }
 
     /**

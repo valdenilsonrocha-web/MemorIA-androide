@@ -236,6 +236,8 @@ fun MoreScreen(contentPadding: PaddingValues, onNavigate: (String) -> Unit) {
 @Composable
 private fun MenuList(isAdmin: Boolean, onNavigate: (String) -> Unit) {
     val visible = ENTRIES.filter { !it.adminOnly || isAdmin }
+        // Com tudo liberado não há o que assinar: a entrada dos planos some.
+        .filter { it.route != Routes.PLANS || !com.memoria.mobile.ui.common.PlanLimits.FREE_HAS_ALL_FEATURES }
     // `.more-menu-nav { gap: 8px }`; each item carries its own 1px bottom rule
     // (`border-bottom: 1px solid var(--border-color)`), except the last one.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

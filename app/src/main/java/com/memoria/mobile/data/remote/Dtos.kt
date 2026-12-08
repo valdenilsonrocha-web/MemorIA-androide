@@ -50,6 +50,26 @@ data class RegisterRequest(
     val gender: String? = null,
     /** `registerBirthDate` da web: `yyyy-MM-dd`, 18 anos completos. */
     val birthDate: String? = null,
+    /** O `id` devolvido por `auth/register/verification`. */
+    val verificationId: String? = null,
+    /** Os 6 números que chegaram no WhatsApp. */
+    val phoneCode: String? = null,
+)
+
+/** Pede o código do cadastro, que o servidor manda pelo WhatsApp. */
+@JsonClass(generateAdapter = true)
+data class RegistrationVerificationRequest(
+    val cpf: String,
+    val email: String,
+    val phone: String,
+    val birthDate: String,
+    val lgpdConsent: Boolean,
+)
+
+@JsonClass(generateAdapter = true)
+data class RegistrationVerificationData(
+    val id: String? = null,
+    val expiresAt: String? = null,
 )
 
 @JsonClass(generateAdapter = true)

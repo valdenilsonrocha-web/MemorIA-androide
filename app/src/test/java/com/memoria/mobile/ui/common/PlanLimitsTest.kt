@@ -5,6 +5,7 @@ import com.memoria.mobile.ui.common.PlanLimits.withTemporaryFullAccess
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 
 /**
@@ -16,16 +17,21 @@ class PlanLimitsTest {
     private val free = User(name = "Grátis", isPremium = false)
     private val premium = User(name = "Premium", isPremium = true)
 
+    // Produção com tudo liberado (08/12/2026): as regras do plano grátis só são testadas
+    // quando o interruptor estiver desligado de novo.
     @Test
-    fun `the emergency unlock is off`() {
-        assertFalse(PlanLimits.FREE_HAS_ALL_FEATURES)
-        assertFalse(PlanLimits.hasFullAccess(free))
-        assertFalse(PlanLimits.hasFullAccess(null))
-        assertFalse(free.withTemporaryFullAccess().isPremium)
+    fun `everything is unlocked for every account`() {
+        assertTrue(PlanLimits.FREE_HAS_ALL_FEATURES)
+        assertTrue(PlanLimits.hasFullAccess(free))
+        assertTrue(PlanLimits.canUseAssistant(free))
+        assertTrue(PlanLimits.canStorePrescriptions(free))
+        assertEquals(PlanLimits.PREMIUM_CONTACTS, PlanLimits.maxContacts(free))
+        assertTrue(free.withTemporaryFullAccess().isPremium)
     }
 
     @Test
     fun `free plan allows one medication with several times or two with one time each`() {
+        assumeFalse(PlanLimits.FREE_HAS_ALL_FEATURES)
         assertTrue(PlanLimits.allowsMedication(free, others = emptyList(), previousTimes = null, nextTimes = 4))
         assertTrue(PlanLimits.allowsMedication(free, others = listOf(1), previousTimes = null, nextTimes = 1))
         assertFalse(PlanLimits.allowsMedication(free, others = listOf(1), previousTimes = null, nextTimes = 2))
@@ -35,6 +41,7 @@ class PlanLimitsTest {
 
     @Test
     fun `an account already over the limit may edit and reduce but not add`() {
+        assumeFalse(PlanLimits.FREE_HAS_ALL_FEATURES)
         assertTrue(PlanLimits.allowsMedication(free, others = listOf(2), previousTimes = 2, nextTimes = 2))
         assertTrue(PlanLimits.allowsMedication(free, others = listOf(2), previousTimes = 2, nextTimes = 1))
         assertFalse(PlanLimits.allowsMedication(free, others = listOf(2), previousTimes = 2, nextTimes = 3))
@@ -42,6 +49,7 @@ class PlanLimitsTest {
 
     @Test
     fun `free plan has no prescription photos and no assistant`() {
+        assumeFalse(PlanLimits.FREE_HAS_ALL_FEATURES)
         assertFalse(PlanLimits.canStorePrescriptions(free))
         assertFalse(PlanLimits.canUseAssistant(free))
         assertEquals(PlanLimits.FREE_CONTACTS, PlanLimits.maxContacts(free))

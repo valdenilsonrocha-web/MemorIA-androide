@@ -25,6 +25,9 @@ interface ApiService {
     @POST("auth/register")
     suspend fun register(@Body body: RegisterRequest): Response<Envelope<AuthData>>
 
+    @POST("auth/register/verification")
+    suspend fun registerVerification(@Body body: RegistrationVerificationRequest): Response<Envelope<RegistrationVerificationData>>
+
     @GET("auth/me")
     suspend fun me(): Response<Envelope<UserData>>
 

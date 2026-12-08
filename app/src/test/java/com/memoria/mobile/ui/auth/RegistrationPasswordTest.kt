@@ -34,11 +34,17 @@ class RegistrationPasswordTest {
     @After fun teardown() { Dispatchers.resetMain() }
 
     private fun register(password: String, confirmation: String, birthDate: String = "01011960") {
-        vm.register("12345678901", "Pessoa Teste", password, confirmation, "", "", true, {}, birthDate = birthDate)
+        vm.register(
+            "12345678901", "Pessoa Teste", password, confirmation, "pessoa@example.com", "(45) 99123-4567", true, {},
+            birthDate = birthDate,
+        )
     }
 
     private fun noRegisterCall() =
-        coVerify(exactly = 0) { repo.register(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) {
+            repo.register(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            repo.requestRegistrationCode(any(), any(), any(), any(), any())
+        }
 
     @Test fun `requires confirmation before calling server`() = runTest(dispatcher) {
         register("Senha1234", "")
@@ -56,13 +62,14 @@ class RegistrationPasswordTest {
         noRegisterCall()
     }
 
-    @Test fun `matching confirmation submits original password and birth date once`() = runTest(dispatcher) {
-        coEvery { repo.register(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns ApiResult.Err("Resposta de teste")
+    @Test fun `matching confirmation asks the WhatsApp code with the birth date once`() = runTest(dispatcher) {
+        coEvery { repo.requestRegistrationCode(any(), any(), any(), any(), any()) } returns ApiResult.Err("Resposta de teste")
         register("Senha1234", "Senha1234")
         advanceUntilIdle()
         coVerify(exactly = 1) {
-            repo.register("12345678901", "Pessoa Teste", "Senha1234", "", "", true, "", "not_informed", "1960-01-01")
+            repo.requestRegistrationCode("12345678901", "pessoa@example.com", "45991234567", "1960-01-01", true)
         }
+        coVerify(exactly = 0) { repo.register(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun `matching short passwords still respect minimum length`() = runTest(dispatcher) {

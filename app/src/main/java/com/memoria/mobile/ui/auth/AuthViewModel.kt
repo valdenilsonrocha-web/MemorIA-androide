@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.memoria.mobile.data.ApiResult
 import com.memoria.mobile.data.MemoriaRepository
+import com.memoria.mobile.util.BrazilianPhone
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +26,18 @@ data class AuthUiState(
     val savedName: String = "",
     val credentialsRestored: Boolean = false,
     val rememberMe: Boolean = true,
+    /**
+     * Cadastro em dois toques: o primeiro pede o código do WhatsApp e guarda aqui o
+     * `id` da confirmação; o segundo manda o código e cria a conta.
+     */
+    val verificationId: String? = null,
+    /** CPF, e-mail, telefone e nascimento usados no pedido do código. */
+    val verificationFor: String = "",
+    /** "(45) 99123-4567", para a tela dizer para onde o código foi. */
+    val codeSentTo: String = "",
 ) {
+    val waitingCode: Boolean get() = verificationId != null
+
     val hasSavedCredentials: Boolean
         get() = savedCpf.isNotBlank() && savedPassword.isNotBlank()
 }
@@ -111,9 +123,12 @@ class AuthViewModel(private val repo: MemoriaRepository) : ViewModel() {
         gender: String = "not_informed",
         /** The 8 digits of the "DD/MM/AAAA" field. */
         birthDate: String = "",
+        /** Os 6 números do WhatsApp; vazio no primeiro toque, que pede o código. */
+        phoneCode: String = "",
     ) {
         val birthIso = RegistrationValidation.birthDigitsToIso(birthDate)
         val birthError = RegistrationValidation.birthDateError(birthIso)
+        val mobile = BrazilianPhone.local(phone)?.takeIf { it.length == 11 }
         when {
             name.isBlank() -> {
                 _state.update { it.copy(error = "Preencha todos os campos obrigatórios.") }
@@ -142,18 +157,73 @@ class AuthViewModel(private val repo: MemoriaRepository) : ViewModel() {
                 _state.update { it.copy(error = "As duas senhas não são iguais.") }
                 return
             }
+            !RegistrationValidation.isEmail(email) -> {
+                _state.update { it.copy(error = "Informe um e-mail válido. O e-mail é obrigatório.") }
+                return
+            }
+            mobile == null -> {
+                _state.update { it.copy(
+                    error = BrazilianPhone.error(phone, "Celular")
+                        ?: "O código do cadastro vai pelo WhatsApp: informe um celular com DDD + 9 + número.",
+                ) }
+                return
+            }
+        }
+        val birth = birthIso ?: return
+        val identity = listOf(cpf.filter { it.isDigit() }, email.trim().lowercase(), mobile, birth).joinToString("|")
+        val current = _state.value
+        val verificationId = current.verificationId
+        if (verificationId == null || current.verificationFor != identity) {
+            requestCode(cpf, email, mobile, birth, lgpdConsent, identity)
+            return
+        }
+        val code = phoneCode.filter { it.isDigit() }
+        if (code.length != 6) {
+            _state.update { it.copy(error = "Digite o código de 6 números que chegou no WhatsApp.") }
+            return
         }
         _state.update { it.copy(loading = true, error = null, serverMessage = null) }
         viewModelScope.launch {
-            when (val r = repo.register(cpf, name, password, email, phone, lgpdConsent, susCard, gender, birthIso)) {
+            when (val r = repo.register(
+                cpf, name, password, email, mobile, lgpdConsent, susCard, gender, birth, verificationId, code,
+            )) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(loading = false, error = null) }
+                    _state.update { it.copy(loading = false, error = null, verificationId = null, verificationFor = "") }
                     onSuccess()
                 }
-                is ApiResult.Err ->
-                    _state.update { it.copy(loading = false, error = r.message) }
+                is ApiResult.Err -> _state.update {
+                    // Código vencido, bloqueado ou dados trocados: o próximo toque pede outro.
+                    val expired = r.message.contains("novo código", ignoreCase = true)
+                    it.copy(
+                        loading = false,
+                        error = r.message,
+                        verificationId = if (expired) null else it.verificationId,
+                        verificationFor = if (expired) "" else it.verificationFor,
+                    )
+                }
             }
         }
+    }
+
+    private fun requestCode(cpf: String, email: String, mobile: String, birthIso: String, consent: Boolean, identity: String) {
+        _state.update { it.copy(loading = true, error = null, serverMessage = null) }
+        viewModelScope.launch {
+            when (val r = repo.requestRegistrationCode(cpf, email, mobile, birthIso, consent)) {
+                is ApiResult.Ok -> _state.update { it.copy(
+                    loading = false,
+                    verificationId = r.value,
+                    verificationFor = identity,
+                    codeSentTo = BrazilianPhone.format(mobile),
+                ) }
+                is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }
+            }
+        }
+    }
+
+    /** "Pedir um novo código" ou dados mudados: o próximo toque em Cadastrar pede outro código. */
+    fun resetVerification() {
+        if (_state.value.verificationId == null) return
+        _state.update { it.copy(verificationId = null, verificationFor = "", codeSentTo = "") }
     }
 
     fun clearError() {

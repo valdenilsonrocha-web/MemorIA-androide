@@ -113,6 +113,21 @@ fun RegisterScreen(
     var gender by rememberSaveable { mutableStateOf("not_informed") }
     /** Só os dígitos (DDMMAAAA); as barras são desenhadas por [BirthDateMask]. */
     var birthDate by rememberSaveable { mutableStateOf("") }
+    /** Os 6 números que chegaram no WhatsApp. */
+    var phoneCode by rememberSaveable { mutableStateOf("") }
+    // Trocar CPF, e-mail, celular ou nascimento depois do envio invalida o código.
+    val identityChanged = {
+        if (state.waitingCode) {
+            vm.resetVerification()
+            phoneCode = ""
+        }
+    }
+    val submit = {
+        vm.register(
+            cpf, name, password, confirmPassword, email, phone, lgpdConsent, onRegistered,
+            susCard = susCard, gender = gender, birthDate = birthDate, phoneCode = phoneCode,
+        )
+    }
 
     Scaffold(
         // The `authModal` header in register mode: `fa-user` + "Cadastro", as the
@@ -147,7 +162,7 @@ fun RegisterScreen(
             // Mesma ordem e mesmos rótulos do `registerForm` da web.
             OutlinedTextField(
                 value = cpf,
-                onValueChange = { cpf = it },
+                onValueChange = { cpf = it; identityChanged() },
                 label = { Text("CPF *") },
                 placeholder = { Text("000.000.000-00") },
                 singleLine = true,
@@ -206,8 +221,8 @@ fun RegisterScreen(
             )
             OutlinedTextField(
                 value = email,
-                onValueChange = { email = it },
-                label = { Text("Email") },
+                onValueChange = { email = it; identityChanged() },
+                label = { Text("Email *") },
                 placeholder = { Text("seu@email.com") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -215,17 +230,18 @@ fun RegisterScreen(
             )
             OutlinedTextField(
                 value = phone,
-                onValueChange = { phone = it },
-                label = { Text("Telefone") },
-                placeholder = { Text("(00) 00000-0000") },
+                onValueChange = { phone = it; identityChanged() },
+                label = { Text("Celular com WhatsApp *") },
+                placeholder = { Text("(00) 90000-0000") },
                 singleLine = true,
+                supportingText = { Text("O código para criar a conta chega neste WhatsApp.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
             // `registerBirthDate` da web: obrigatório, 18 anos completos.
             OutlinedTextField(
                 value = birthDate,
-                onValueChange = { birthDate = it.filter { c -> c.isDigit() }.take(8) },
+                onValueChange = { birthDate = it.filter { c -> c.isDigit() }.take(8); identityChanged() },
                 label = { Text("Data de nascimento *") },
                 placeholder = { Text("DD/MM/AAAA") },
                 singleLine = true,
@@ -274,6 +290,38 @@ fun RegisterScreen(
                 Text("Ler Política de Privacidade")
             }
 
+            // Segundo passo do cadastro: o código que o servidor mandou pelo WhatsApp.
+            if (state.waitingCode) {
+                Text(
+                    "Enviamos um código de 6 números para o WhatsApp ${state.codeSentTo}. " +
+                        "Ele vale por 10 minutos. Digite o código e toque em Criar conta.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                OutlinedTextField(
+                    value = phoneCode,
+                    onValueChange = { phoneCode = it.filter { c -> c.isDigit() }.take(6) },
+                    label = { Text("Código do WhatsApp *") },
+                    placeholder = { Text("000000") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    onClick = {
+                        vm.resetVerification()
+                        phoneCode = ""
+                        submit()
+                    },
+                    enabled = !state.loading,
+                ) { Text("Não chegou? Pedir um novo código") }
+            } else {
+                Text(
+                    "Para criar a conta, enviamos um código para o seu WhatsApp.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+
             if (state.error != null) {
                 Text(
                     state.error!!,
@@ -297,12 +345,7 @@ fun RegisterScreen(
                 Button(
                     // Como na web, o botão fica ativo: sem o consentimento o
                     // cadastro responde com a mensagem em vez de ficar mudo.
-                    onClick = {
-                        vm.register(
-                            cpf, name, password, confirmPassword, email, phone, lgpdConsent, onRegistered,
-                            susCard = susCard, gender = gender, birthDate = birthDate,
-                        )
-                    },
+                    onClick = { submit() },
                     enabled = !state.loading,
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 ) {
@@ -313,7 +356,7 @@ fun RegisterScreen(
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        FitText("Cadastrar")
+                        FitText(if (state.waitingCode) "Criar conta" else "Enviar código")
                     }
                 }
             }
